@@ -18,16 +18,15 @@ struct MacMediaSearchView: View {
 
                     searchField
 
+                    if normalizedSearchText.isEmpty {
+                        searchHint
+                    }
+
                     LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
                         ForEach(viewModel.newMedias, id: \.id) { media in
                             let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
 
-                            NavigationLink {
-                                DetailedMediaItemView(
-                                    viewModel: DetailedMediaItemViewModel(media: media),
-                                    bookmarkViewModel: bookmarkViewModel
-                                )
-                            } label: {
+                            NavigationLink(value: media) {
                                 MediaItemViewView(media: media, isBookmarked: isBookmarked)
                                     .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
                             }
@@ -65,6 +64,12 @@ struct MacMediaSearchView: View {
 
             overlayView
         }
+        .navigationDestination(for: Media.self) { media in
+            MacDetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: bookmarkViewModel
+            )
+        }
     }
 
     private var pageHeader: some View {
@@ -76,6 +81,26 @@ struct MacMediaSearchView: View {
             Text("Найдите фильм или сериал в каталоге")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var searchHint: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            Text("Начните вводить название — результаты появятся здесь.")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AppTheme.hairline.opacity(0.35), lineWidth: 1)
         }
     }
 
@@ -127,15 +152,19 @@ struct MacMediaSearchView: View {
 
     @ViewBuilder
     private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            LoadingPanel()
-        case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "No Medias", image: nil)
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-        default:
+        if normalizedSearchText.isEmpty {
             EmptyView()
+        } else {
+            switch viewModel.phase {
+            case .fetching:
+                LoadingPanel()
+            case .success(let medias) where medias.isEmpty:
+                EmptyPlaceholderView(text: "Ничего не найдено", image: Image(systemName: "magnifyingglass"))
+            case .failure(let error):
+                RetryView(text: error.localizedDescription, retryAction: refreshTask)
+            default:
+                EmptyView()
+            }
         }
     }
 
@@ -152,16 +181,24 @@ struct MacMediaSearchView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
+        guard normalizedSearchText.isEmpty == false else {
+            return false
+        }
+
         switch viewModel.phase {
         case .fetching:
-            true
+            return true
         case .success(let medias):
-            medias.isEmpty
+            return medias.isEmpty
         case .failure:
-            true
+            return true
         case .fetchingNextPage:
-            false
+            return false
         }
+    }
+
+    private var normalizedSearchText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 #endif

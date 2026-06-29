@@ -23,12 +23,8 @@ struct MacMediaContentView: View {
 
                     subcategoryRail
 
-                    if let featuredMedia {
-                        featuredMediaHero(featuredMedia)
-                    }
-
                     LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
-                        ForEach(Array(gridMedias.enumerated()), id: \.element.id) { _, media in
+                        ForEach(Array(mediaItems.enumerated()), id: \.element.id) { _, media in
                             if media.category == .loadMore {
                                 Color.clear
                                     .frame(width: MediaItemViewView.coverSize.width, height: 1)
@@ -36,12 +32,7 @@ struct MacMediaContentView: View {
                             } else {
                                 let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
 
-                                NavigationLink {
-                                    DetailedMediaItemView(
-                                        viewModel: DetailedMediaItemViewModel(media: media),
-                                        bookmarkViewModel: bookmarkViewModel
-                                    )
-                                } label: {
+                                NavigationLink(value: media) {
                                     MediaItemViewView(media: media, isBookmarked: isBookmarked)
                                         .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
                                 }
@@ -61,6 +52,12 @@ struct MacMediaContentView: View {
             overlayView
         }
         .onFirstAppear(refreshTask)
+        .navigationDestination(for: Media.self) { media in
+            MacDetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: bookmarkViewModel
+            )
+        }
     }
 
     private var pageHeader: some View {
@@ -91,20 +88,7 @@ struct MacMediaContentView: View {
     }
 
     private var mediaItems: [Media] {
-        viewModel.newMedias.filter { $0.category != .loadMore }
-    }
-
-    private var featuredMedia: Media? {
-        mediaItems.first
-    }
-
-    private var hasLoadMoreMarker: Bool {
-        viewModel.newMedias.contains { $0.category == .loadMore }
-    }
-
-    private var gridMedias: [Media] {
-        let remainingItems = Array(mediaItems.dropFirst())
-        return hasLoadMoreMarker ? remainingItems + [.empty] : remainingItems
+        viewModel.newMedias
     }
 
     private var subcategoryRail: some View {
@@ -181,75 +165,6 @@ struct MacMediaContentView: View {
             }
             .menuStyle(.borderlessButton)
             .controlSize(.large)
-        }
-    }
-
-    private func featuredMediaHero(_ media: Media) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(AppTheme.panelStrong)
-
-            if let coverURL = media.coverURL {
-                CacheAsyncImage(
-                    url: coverURL,
-                    targetSize: CGSize(width: 1600, height: 600),
-                    session: RezkaURLSession.shared,
-                    requestHeaders: ApiConstants.imageHeaders
-                ) { phase in
-                    phase.view
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-            }
-
-            LinearGradient(
-                colors: [.black.opacity(0.12), .black.opacity(0.28), .black.opacity(0.92)],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-
-            HStack(alignment: .bottom, spacing: 24) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(media.isSeries ? "Сериал" : "Фильм")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.6)
-                        .foregroundStyle(.white.opacity(0.72))
-
-                    Text(media.title)
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(3)
-
-                    if media.descriptionShort.isEmpty == false {
-                        Text(media.descriptionShort)
-                            .font(.callout)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(3)
-                    }
-
-                    NavigationLink {
-                        DetailedMediaItemView(
-                            viewModel: DetailedMediaItemViewModel(media: media),
-                            bookmarkViewModel: bookmarkViewModel
-                        )
-                    } label: {
-                        Label("Открыть", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppTheme.accent)
-                    .controlSize(.large)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(24)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 240)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
     }
 

@@ -128,7 +128,8 @@
 		F100000F28AB000000000001 /* MacMediaContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000E28AB000000000001 /* MacMediaContentView.swift */; };
 		F100001128AB000000000001 /* MacMediaSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001028AB000000000001 /* MacMediaSearchView.swift */; };
 		F100001328AB000000000001 /* MacImageSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001228AB000000000001 /* MacImageSupport.swift */; };
-		MAC0000120260000000000A1 /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000A1 /* MacHomeView.swift */; };
+				MAC0000120260000000000A1 /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000A1 /* MacHomeView.swift */; };
+				MAC0000120260000000000B2 /* MacDetailedMediaItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000B2 /* MacDetailedMediaItemView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -250,6 +251,7 @@
 		F100001528AB000000000001 /* macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = macOS.entitlements; sourceTree = "<group>"; };
 		F100001728AB000000000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		MAC0000220260000000000A1 /* MacHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacHomeView.swift; sourceTree = "<group>"; };
+		MAC0000220260000000000B2 /* MacDetailedMediaItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDetailedMediaItemView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -696,6 +698,7 @@
 				F100000E28AB000000000001 /* MacMediaContentView.swift */,
 				F100001028AB000000000001 /* MacMediaSearchView.swift */,
 				MAC0000220260000000000A1 /* MacHomeView.swift */,
+				MAC0000220260000000000B2 /* MacDetailedMediaItemView.swift */,
 				F100001228AB000000000001 /* MacImageSupport.swift */,
 				F100001728AB000000000001 /* AppIcon.icon */,
 				F100001528AB000000000001 /* macOS.entitlements */,
@@ -885,6 +888,7 @@
 				A5BB8F5928AEB8920070CC77 /* RezkaMediaApi.swift in Sources */,
 				F100000D28AB000000000001 /* MacAppView.swift in Sources */,
 				MAC0000120260000000000A1 /* MacHomeView.swift in Sources */,
+				MAC0000120260000000000B2 /* MacDetailedMediaItemView.swift in Sources */,
 				A57D2DB228AEB11600E98298 /* MediaItemViewView.swift in Sources */,
 				A59DD3BF2DB18C17000E3B0D /* HLSURLRouter.swift in Sources */,
 				A5DF36E028EC871B00E0C5C0 /* MediaContentViewModel.swift in Sources */,

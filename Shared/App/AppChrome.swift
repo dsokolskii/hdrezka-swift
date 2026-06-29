@@ -155,7 +155,7 @@ extension Category {
         case .general:
             "house"
         case .new:
-            "clock.badge.sparkles"
+            "sparkles"
         case .search:
             "magnifyingglass"
         case .none:

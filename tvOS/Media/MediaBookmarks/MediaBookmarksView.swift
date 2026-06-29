@@ -56,6 +56,13 @@ struct MediaBookmarksView: View {
         }
         #if os(tvOS)
         .navigationTitle("Закладки")
+        #else
+        .navigationDestination(for: Media.self) { media in
+            MacDetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: viewModel
+            )
+        }
         #endif
         .onFirstAppear {
             Task {
@@ -221,16 +228,11 @@ struct MediaBookmarksView: View {
         ZStack {
             LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
                 ForEach(Array(selectedMedias.enumerated()), id: \.element.id) { index, media in
-                    NavigationLink {
-                        DetailedMediaItemView(
-                            viewModel: DetailedMediaItemViewModel(media: media),
-                            bookmarkViewModel: viewModel,
-                            onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-                        )
-                    } label: {
-                        MediaItemViewView(media: media, isBookmarked: true)
-                            .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
-                    }
+                    MediaBookmarksItemButton(
+                        media: media,
+                        bookmarkViewModel: viewModel,
+                        onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+                    )
                     .buttonStyle(.borderless)
                     .focused($focusedTarget, equals: .media(media.id))
                     .onMoveLeftToProfileMenu(index.isMultiple(of: focusColumnCount), perform: onMoveLeftToProfileMenu)
@@ -327,6 +329,40 @@ struct MediaBookmarksView: View {
         }
 
         focusedTarget = .createFolder
+    }
+}
+
+/// Кнопка карточки закладки: на macOS использует value-based навигацию
+/// (чтобы `navigationPath` обновлялся и работали кнопка «Назад» и сброс
+/// стека при переключении сайдбара), на tvOS — closure-based NavigationLink.
+private struct MediaBookmarksItemButton: View {
+    let media: Media
+    let bookmarkViewModel: MediaBookmarksViewModel
+    let onMoveLeftToProfileMenu: () -> Void
+
+    var body: some View {
+        #if os(macOS)
+        NavigationLink(value: media) {
+            label
+        }
+        .buttonStyle(.borderless)
+        #else
+        NavigationLink {
+            DetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: bookmarkViewModel,
+                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+            )
+        } label: {
+            label
+        }
+        .buttonStyle(.borderless)
+        #endif
+    }
+
+    private var label: some View {
+        MediaItemViewView(media: media, isBookmarked: true)
+            .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
     }
 }
 

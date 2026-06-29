@@ -46,7 +46,7 @@ struct DetailedMediaItemView: View {
     }
 
     private let selectionIcon = "🟢"
-    
+
     @StateObject private var viewModel: DetailedMediaItemViewModel
     
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
@@ -1145,7 +1145,7 @@ private struct CollapsedDescriptionHeightPreferenceKey: PreferenceKey {
     }
 }
 
-private struct PlaybackPlayerView: View {
+struct PlaybackPlayerView: View {
     @ObservedObject var viewModel: DetailedMediaItemViewModel
     @Binding var isPresented: Bool
     @Binding var playerStartTime: Double
@@ -1339,7 +1339,7 @@ private struct PlatformPlaybackPresentationModifier<PresentedContent: View>: Vie
     }
 }
 
-private extension View {
+extension View {
     func platformPlaybackPresentation<PresentedContent: View>(
         isPresented: Binding<Bool>,
         onDismiss: @escaping () -> Void,

@@ -469,6 +469,15 @@ struct MediaHomeView: View {
     /// Тайтл для программного открытия страницы (действие «Перейти» из контекстного меню).
     @State private var detailNavigation: Media?
 
+    /// Позиции продолжения просмотра, привязанные к id медиа — передаются на
+    /// страницу тайтла при открытии с полки «Продолжить просмотр».
+    /// Используется словарь, т.к. value-based навигация передаёт только `Media`.
+    @State private var pendingResumePositions: [String: Double] = [:]
+
+    #if os(macOS)
+    @EnvironmentObject private var navigationCoordinator: MacNavigationCoordinator
+    #endif
+
     private let onMoveLeftToProfileMenu: () -> Void
     private let focusRequest: Int
     @FocusState private var focusedTarget: FocusTarget?
@@ -506,6 +515,18 @@ struct MediaHomeView: View {
 
             focusedTarget = .media(firstMedia.id)
         }
+        #if os(macOS)
+        .navigationDestination(for: Media.self) { media in
+            MacDetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: bookmarkViewModel,
+                autoResumePlaybackPosition: pendingResumePositions[media.id]
+            )
+            .onDisappear {
+                pendingResumePositions.removeValue(forKey: media.id)
+            }
+        }
+        #else
         .navigationDestination(item: $detailNavigation) { media in
             DetailedMediaItemView(
                 viewModel: DetailedMediaItemViewModel(media: media),
@@ -513,6 +534,7 @@ struct MediaHomeView: View {
                 onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
             )
         }
+        #endif
     }
 
     private var homeShelfSpacing: CGFloat {
@@ -553,31 +575,44 @@ struct MediaHomeView: View {
                         let media = item.media
                         let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
 
-                        NavigationLink {
-                            DetailedMediaItemView(
-                                viewModel: DetailedMediaItemViewModel(media: media),
-                                bookmarkViewModel: bookmarkViewModel,
-                                autoResumePlaybackPosition: item.autoResumePlaybackPosition,
-                                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-                            )
-                        } label: {
-                            MediaItemViewView(media: media, isBookmarked: isBookmarked)
-                                .frame(
-                                    width: MediaItemViewView.coverSize.width,
-                                    height: MediaItemViewView.coverSize.height
+                        Group {
+                            #if os(macOS)
+                            NavigationLink(value: media) {
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                            }
+                            .buttonStyle(.borderless)
+                            .simultaneousGesture(TapGesture().onEnded {
+                                pendingResumePositions[media.id] = item.autoResumePlaybackPosition
+                            })
+                            #else
+                            NavigationLink {
+                                DetailedMediaItemView(
+                                    viewModel: DetailedMediaItemViewModel(media: media),
+                                    bookmarkViewModel: bookmarkViewModel,
+                                    autoResumePlaybackPosition: item.autoResumePlaybackPosition,
+                                    onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
                                 )
+                            } label: {
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                            }
+                            .buttonStyle(.borderless)
+                            #endif
                         }
                         .frame(
                             width: MediaItemViewView.coverSize.width,
                             height: MediaItemViewView.coverSize.height
                         )
-                        .buttonStyle(.borderless)
                         .focused($focusedTarget, equals: .media(media.id))
                         .onMoveLeftToProfileMenu(index == 0, perform: onMoveLeftToProfileMenu)
                         .contextMenu {
                             if let mediaId = item.mediaId {
                                 Button {
+                                    #if os(macOS)
+                                    pendingResumePositions[media.id] = item.autoResumePlaybackPosition
+                                    navigationCoordinator.push(media)
+                                    #else
                                     detailNavigation = media
+                                    #endif
                                 } label: {
                                     Label("Перейти", systemImage: "rectangle.on.rectangle")
                                 }
@@ -598,6 +633,14 @@ struct MediaHomeView: View {
             .scrollIndicators(.hidden)
             .focusSection()
         }
+    }
+
+    private func shelfItemLabel(media: Media, isBookmarked: Bool) -> some View {
+        MediaItemViewView(media: media, isBookmarked: isBookmarked)
+            .frame(
+                width: MediaItemViewView.coverSize.width,
+                height: MediaItemViewView.coverSize.height
+            )
     }
 
     private var shelfHeaderSpacing: CGFloat {

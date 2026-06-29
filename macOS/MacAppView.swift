@@ -16,6 +16,7 @@ struct PlatformAppView: View {
 
     @State private var viewModel: ContentViewModel
     @State private var selectedSidebarDestination: SidebarDestination?
+    @StateObject private var navigationCoordinator = MacNavigationCoordinator()
 
     init(viewModel: ContentViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -45,16 +46,19 @@ struct PlatformAppView: View {
             Divider()
                 .overlay(AppTheme.hairline.opacity(0.4))
 
-            NavigationStack {
+            NavigationStack(path: $navigationCoordinator.path) {
                 ZStack {
                     detailContent
                     overlayView
                 }
-                .screenBackground()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environmentObject(navigationCoordinator)
+            .screenBackground()
         }
         .frame(minWidth: 960, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
+        .screenBackground()
         .background(MacWindowConfigurator())
         .ignoresSafeArea(.container, edges: .top)
         .onFirstAppear {
@@ -132,7 +136,7 @@ struct PlatformAppView: View {
         let isSelected = selectedSidebarDestination == destination
 
         return Button {
-            selectedSidebarDestination = destination
+            selectSidebar(destination)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
@@ -165,7 +169,7 @@ struct PlatformAppView: View {
     private var profileFooter: some View {
         Menu {
             Button {
-                selectedSidebarDestination = .settings
+                selectSidebar(.settings)
             } label: {
                 Label("Настройки", systemImage: "slider.horizontal.3")
             }
@@ -274,6 +278,13 @@ struct PlatformAppView: View {
         return normalizedName
     }
 
+    /// Переключение раздела сайдбара: сбрасывает стек навигации, чтобы
+    /// запушенная страница тайтла не «зависала» поверх нового раздела.
+    private func selectSidebar(_ destination: SidebarDestination) {
+        navigationCoordinator.path = NavigationPath()
+        selectedSidebarDestination = destination
+    }
+
     private func syncSidebarSelection() {
         let validCategoryTypes = Set(tabCategories.map(\.type))
 
@@ -294,7 +305,7 @@ struct PlatformAppView: View {
     }
 
     private func handleMirrorChanged() {
-        selectedSidebarDestination = .home
+        selectSidebar(.home)
         refreshTask()
     }
 }
@@ -555,6 +566,30 @@ private struct MacWindowConfigurator: NSViewRepresentable {
         window.toolbar = nil
         window.styleMask.insert(.fullSizeContentView)
         window.isMovableByWindowBackground = true
+    }
+}
+
+/// Координатор навигации: хранит `NavigationPath` и даёт дочерним view
+/// программно пушить/попать стек.
+///
+/// `@Environment(\.dismiss)` на macOS не убирает view, запушенный в
+/// `NavigationStack` при скрытой системной кнопке «Назад», поэтому
+/// страницам тайтла нужен явный доступ к path.
+final class MacNavigationCoordinator: ObservableObject {
+    @Published var path = NavigationPath()
+
+    func push(_ value: some Hashable) {
+        path.append(value)
+    }
+
+    func pop() {
+        if path.isEmpty == false {
+            path.removeLast()
+        }
+    }
+
+    func clear() {
+        path = NavigationPath()
     }
 }
 #endif
