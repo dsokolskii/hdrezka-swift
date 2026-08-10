@@ -17,6 +17,7 @@ struct PlatformAppView: View {
     @State private var viewModel: ContentViewModel
     @State private var selectedSidebarDestination: SidebarDestination?
     @StateObject private var navigationCoordinator = MacNavigationCoordinator()
+    @StateObject private var playbackCoordinator = MacPlaybackCoordinator()
 
     init(viewModel: ContentViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -40,23 +41,35 @@ struct PlatformAppView: View {
     }
 
     private var authorizedContent: some View {
-        HStack(spacing: 0) {
-            sidebar
+        ZStack {
+            HStack(spacing: 0) {
+                sidebar
 
-            Divider()
-                .overlay(AppTheme.hairline.opacity(0.4))
+                Divider()
+                    .overlay(AppTheme.hairline.opacity(0.4))
 
-            NavigationStack(path: $navigationCoordinator.path) {
-                ZStack {
-                    detailContent
-                    overlayView
+                NavigationStack(path: $navigationCoordinator.path) {
+                    ZStack {
+                        detailContent
+                        overlayView
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environmentObject(navigationCoordinator)
+                .screenBackground()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environmentObject(navigationCoordinator)
-            .screenBackground()
+
+            if let playbackSession = playbackCoordinator.session {
+                MacPlaybackOverlay(
+                    coordinator: playbackCoordinator,
+                    session: playbackSession
+                )
+                .transition(.opacity)
+                .zIndex(1)
+            }
         }
+        .environmentObject(playbackCoordinator)
         .frame(minWidth: 960, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
         .screenBackground()
         .background(MacWindowConfigurator())
@@ -590,6 +603,54 @@ final class MacNavigationCoordinator: ObservableObject {
 
     func clear() {
         path = NavigationPath()
+    }
+}
+
+final class MacPlaybackSession: ObservableObject, Identifiable {
+    let id = UUID()
+    let viewModel: DetailedMediaItemViewModel
+    @Published var startTime: Double
+
+    init(viewModel: DetailedMediaItemViewModel, startTime: Double) {
+        self.viewModel = viewModel
+        self.startTime = startTime
+    }
+}
+
+final class MacPlaybackCoordinator: ObservableObject {
+    @Published private(set) var session: MacPlaybackSession?
+
+    func present(viewModel: DetailedMediaItemViewModel, startTime: Double) {
+        session = MacPlaybackSession(viewModel: viewModel, startTime: startTime)
+    }
+
+    func dismiss() {
+        session = nil
+    }
+}
+
+private struct MacPlaybackOverlay: View {
+    @ObservedObject var coordinator: MacPlaybackCoordinator
+    @ObservedObject var session: MacPlaybackSession
+
+    var body: some View {
+        PlaybackPlayerView(
+            viewModel: session.viewModel,
+            isPresented: Binding(
+                get: { coordinator.session != nil },
+                set: { isPresented in
+                    if isPresented == false {
+                        coordinator.dismiss()
+                    }
+                }
+            ),
+            playerStartTime: $session.startTime
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .onDisappear {
+            session.viewModel.refreshPlaybackState()
+        }
     }
 }
 #endif

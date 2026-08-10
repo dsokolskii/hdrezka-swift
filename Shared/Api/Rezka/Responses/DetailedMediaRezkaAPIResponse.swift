@@ -45,17 +45,17 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
         var relatedTitles = try DetailedMediaRezkaAPIResponse.relatedTitles(in: doc, currentTitle: title)
         if relatedTitles.isEmpty == false,
            relatedTitles.contains(where: \.isCurrent) == false {
-            relatedTitles.insert(
+            relatedTitles.append(
                 RelatedMediaTitle(
                     title: title,
                     url: "",
                     year: info["Год:"],
                     rating: nil,
                     isCurrent: true
-                ),
-                at: 0
+                )
             )
         }
+        relatedTitles = RelatedMediaTitle.sortedByReleaseYear(relatedTitles)
         let episodeSchedule = try DetailedMediaRezkaAPIResponse.episodeSchedule(in: doc)
         
         detailedMedia = DetailedMedia(
@@ -122,7 +122,7 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
                     continue
                 }
 
-                let context = try link.parent()?.text() ?? title
+                let context = try relatedTitleContext(from: link, fallback: title)
                 let url = ConstantsApi.secureURLString(from: href)
                 let item = RelatedMediaTitle(
                     title: title,
@@ -135,12 +135,25 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
             }
         }
 
-        return Array(relatedByID.values).sorted { lhs, rhs in
-            if lhs.isCurrent != rhs.isCurrent {
-                return lhs.isCurrent
+        return RelatedMediaTitle.sortedByReleaseYear(Array(relatedByID.values))
+    }
+
+    private static func relatedTitleContext(from link: Element, fallback: String) throws -> String {
+        var element: Element? = link
+        for _ in 0..<5 {
+            guard let current = element else {
+                break
             }
-            return (lhs.year ?? "") > (rhs.year ?? "")
+
+            let classes = try current.attr("class").split(separator: " ")
+            if classes.contains("b-post__partcontent_item") {
+                return try current.text()
+            }
+
+            element = current.parent()
         }
+
+        return try link.parent()?.text() ?? fallback
     }
 
     private static func relatedTitleContainers(in doc: Document) throws -> [Element] {

@@ -252,6 +252,8 @@ struct PlayerViewController: Representable {
     func makeNSView(context: Context) -> PlayerContainerType {
         let view = AVPlayerView()
         view.controlsStyle = .floating
+        view.showsFullScreenToggleButton = true
+        view.videoGravity = .resizeAspect
         if let playbackURL {
             Coordinator.log("PLAYER open url=\(playbackURL.absoluteString)")
             Coordinator.log("PLAYER host=\(playbackURL.host ?? "nil") scheme=\(playbackURL.scheme ?? "nil") path=\(playbackURL.path)")

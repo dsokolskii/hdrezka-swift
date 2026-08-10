@@ -1,31 +1,21 @@
 #if os(macOS)
 import SwiftUI
 
-/// Нативная страница тайтла для macOS.
-///
-/// В отличие от растянутой tvOS-версии, здесь используется компактный
-/// двухколоночный лейаут: слева постер и управление воспроизведением,
-/// справа — заголовок, описание и факты. Кнопка «Назад» встроена в поток
-/// страницы (вверху слева), а не висит прозрачным оверлеем.
+/// Нативная страница тайтла для macOS с той же структурой, что и tvOS:
+/// постер и управление слева, факты о тайтле справа, основное описание ниже.
 struct MacDetailedMediaItemView: View {
     private enum PlaybackStartAction: Equatable {
         case play
         case resume
     }
 
-    private let selectionIcon = "🟢"
-
     @EnvironmentObject private var navigationCoordinator: MacNavigationCoordinator
+    @EnvironmentObject private var playbackCoordinator: MacPlaybackCoordinator
 
     @StateObject private var viewModel: DetailedMediaItemViewModel
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
 
-    @State private var isTranslationMenuPresented = false
     @State private var isBookmarkFolderMenuPresented = false
-    @State private var isSeasonsMenuPresented = false
-    @State private var isEpisodesMenuPresented = false
-    @State private var isQualityMenuPresented = false
-    @State private var isPlayerPresented = false
     @State private var playerStartTime: Double = 0
     @State private var didAttemptAutoPlayback = false
     @State private var preparingPlaybackAction: PlaybackStartAction?
@@ -98,35 +88,19 @@ struct MacDetailedMediaItemView: View {
     private var detailScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                contentRow
+                backButtonBar
+                heroRow
+                descriptionContent
 
                 relatedTitlesSection
                 episodeScheduleSection
             }
             .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, 24)
+            .padding(.top, 40)
             .padding(.bottom, 56)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            backButtonBar
-        }
-        .platformPlaybackPresentation(
-            isPresented: $isPlayerPresented,
-            onDismiss: {
-                viewModel.refreshPlaybackState()
-            },
-            content: {
-                PlaybackPlayerView(
-                    viewModel: viewModel,
-                    isPresented: $isPlayerPresented,
-                    playerStartTime: $playerStartTime
-                )
-                .ignoresSafeArea()
-                .transition(.move(edge: .bottom))
-            }
-        )
     }
 
     // MARK: - Back button
@@ -151,18 +125,18 @@ struct MacDetailedMediaItemView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, AppTheme.pagePadding)
-        .padding(.top, 40)
-        .padding(.bottom, 4)
     }
 
     // MARK: - Main content row
 
-    private var contentRow: some View {
+    private var heroRow: some View {
         HStack(alignment: .top, spacing: 28) {
             leftColumn
 
-            rightColumn
+            VStack(alignment: .leading, spacing: 18) {
+                titleHeader
+                factsPanel
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -206,7 +180,7 @@ struct MacDetailedMediaItemView: View {
     }
 
     private var heroControlsPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Button {
                     Task {
@@ -218,18 +192,8 @@ struct MacDetailedMediaItemView: View {
                     }
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
-                        .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(bookmarkViewModel.isBookmarked(for: viewModel.media) ? .yellow : .white)
-                        .frame(width: 28, height: 24)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: 8))
-                .controlSize(.small)
-                .overlay {
-                    if bookmarkViewModel.isBookmarked(for: viewModel.media) {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(.yellow.opacity(0.72), lineWidth: 2)
-                    }
+                        .frame(width: 22)
                 }
                 .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating)
                 .alert("Папка закладок", isPresented: $isBookmarkFolderMenuPresented) {
@@ -243,13 +207,9 @@ struct MacDetailedMediaItemView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "play.fill")
                         Text("Смотреть")
-                            .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppTheme.accent)
-                .controlSize(.small)
                 .disabled(viewModel.isPreparingPlayback)
                 .overlay {
                     if preparingPlaybackAction == .play {
@@ -266,13 +226,10 @@ struct MacDetailedMediaItemView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "forward.fill")
                         Text(viewModel.resumePlaybackCompactTitle)
-                            .fontWeight(.semibold)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
                 .disabled(viewModel.isPreparingPlayback)
                 .overlay {
                     if preparingPlaybackAction == .resume {
@@ -281,139 +238,127 @@ struct MacDetailedMediaItemView: View {
                     }
                 }
             }
-        }
-    }
 
-    private var rightColumn: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(viewModel.media.isSeries ? "Сериал" : "Фильм")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.4)
-                    .foregroundStyle(.secondary)
-
-                Text(displayTitle)
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(3)
-
-                if displaySubtitle.isEmpty == false {
-                    Text(displaySubtitle)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-
-            if viewModel.description.isEmpty == false {
-                ExpandableText(text: viewModel.description, collapsedLineLimit: 4)
-            }
-
-            infoChipsRow
-            factsGrid
-        }
-    }
-
-    // MARK: - Info chips (translation / season / episode / quality)
-
-    private var infoChipsRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if let title = viewModel.currentTranslationTitle {
-                    translationMenu(title: title)
-                }
-
-                if viewModel.streams?.qualities != nil {
-                    qualityMenu
-                }
+            if let title = viewModel.currentTranslationTitle {
+                translationMenu(title: title)
             }
 
             if let seasons = viewModel.seasonsInCurrentTranslation, seasons.isEmpty == false {
                 HStack(spacing: 8) {
                     seasonMenu
-
                     episodeMenu
                 }
             }
+
+            if viewModel.streams?.qualities != nil {
+                qualityMenu
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(viewModel.media.isSeries ? "Сериал" : "Фильм")
+                .font(.caption.weight(.bold))
+                .tracking(1.4)
+                .foregroundStyle(.secondary)
+
+            Text(displayTitle)
+                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(3)
+
+            if displaySubtitle.isEmpty == false {
+                Text(displaySubtitle)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var descriptionContent: some View {
+        if viewModel.description.isEmpty == false {
+            ExpandableText(text: viewModel.description, collapsedLineLimit: 4)
         }
     }
+
+    // MARK: - Playback selectors
 
     @ViewBuilder
     private func translationMenu(title: String) -> some View {
         Menu {
             translationMenuItems
         } label: {
-            Label(title, systemImage: "quote.bubble")
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
+            selectorLabel(title, systemImage: "quote.bubble")
         }
-        .menuStyle(.borderlessButton)
-        .controlSize(.small)
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var qualityMenu: some View {
         Menu {
             qualitiesMenuItems
         } label: {
-            Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
+            selectorLabel(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
         }
-        .menuStyle(.borderlessButton)
-        .controlSize(.small)
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var seasonMenu: some View {
         Menu {
             seasonsMenuItems
         } label: {
-            Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
+            selectorLabel(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
         }
-        .menuStyle(.borderlessButton)
-        .controlSize(.small)
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var episodeMenu: some View {
         Menu {
             episodesMenuItems
         } label: {
-            Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
-                .labelStyle(.titleAndIcon)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
+            selectorLabel(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
         }
-        .menuStyle(.borderlessButton)
-        .controlSize(.small)
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - Facts grid
+    private func selectorLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Facts panel
 
     @ViewBuilder
-    private var factsGrid: some View {
+    private var factsPanel: some View {
         if viewModel.info.isEmpty == false {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(viewModel.info.elements.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(item.key)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .frame(width: 120, alignment: .leading)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("О тайтле")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.74))
 
-                        Text(item.value)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.86))
-                            .lineLimit(3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(viewModel.info.elements.enumerated()), id: \.offset) { _, item in
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(item.key)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(width: 120, alignment: .leading)
+
+                            Text(item.value)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.86))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }
@@ -471,18 +416,20 @@ struct MacDetailedMediaItemView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
 
-            Text(item.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isCurrent ? .white.opacity(0.6) : .white)
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isCurrent ? .white.opacity(0.6) : .white)
+                    .lineLimit(2)
+
+                if let year = item.year, year.isEmpty == false {
+                    Text(year)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer(minLength: 12)
-
-            if let year = item.year {
-                Text(year)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
 
             if let rating = item.rating {
                 Text(rating)
@@ -636,7 +583,11 @@ struct MacDetailedMediaItemView: View {
                     }
                 }
             } label: {
-                Text(isSelected ? "\(selectionIcon)  \(folder.name)" : folder.name)
+                if isSelected {
+                    Label(folder.name, systemImage: "checkmark")
+                } else {
+                    Text(folder.name)
+                }
             }
         }
     }
@@ -653,7 +604,7 @@ struct MacDetailedMediaItemView: View {
                 }
             } label: {
                 if currentTitle == translation.value {
-                    Text("\(selectionIcon)  \(translation.value)")
+                    Label(translation.value, systemImage: "checkmark")
                 } else {
                     Text(translation.value)
                 }
@@ -675,7 +626,7 @@ struct MacDetailedMediaItemView: View {
                     }
                 } label: {
                     if currentTitle == name {
-                        Text("\(selectionIcon)  \(name)")
+                        Label(name, systemImage: "checkmark")
                     } else {
                         Text(name)
                     }
@@ -696,7 +647,7 @@ struct MacDetailedMediaItemView: View {
                     }
                 } label: {
                     if currentTitle == episode.title {
-                        Text("\(selectionIcon)  \(episode.title)")
+                        Label(episode.title, systemImage: "checkmark")
                     } else {
                         Text(episode.title)
                     }
@@ -717,7 +668,7 @@ struct MacDetailedMediaItemView: View {
                     }
                 } label: {
                     if currentTitle == quality.rawValue {
-                        Text("\(selectionIcon)  \(quality.rawValue)")
+                        Label(quality.rawValue, systemImage: "checkmark")
                     } else {
                         Text(quality.rawValue)
                     }
@@ -777,7 +728,7 @@ struct MacDetailedMediaItemView: View {
             if await viewModel.preparePlayback() {
                 let fallbackPosition = viewModel.resumePlaybackPosition ?? 0
                 playerStartTime = requestedStartPosition > 0 ? requestedStartPosition : fallbackPosition
-                isPlayerPresented = true
+                presentPlayer()
             }
         }
     }
@@ -790,7 +741,7 @@ struct MacDetailedMediaItemView: View {
             if await viewModel.preparePlayback() {
                 playerStartTime = 0
                 viewModel.clearPlaybackProgress()
-                isPlayerPresented = true
+                presentPlayer()
             }
         }
     }
@@ -802,9 +753,13 @@ struct MacDetailedMediaItemView: View {
 
             if await viewModel.preparePlayback() {
                 playerStartTime = viewModel.resumePlaybackPosition ?? 0
-                isPlayerPresented = true
+                presentPlayer()
             }
         }
+    }
+
+    private func presentPlayer() {
+        playbackCoordinator.present(viewModel: viewModel, startTime: playerStartTime)
     }
 }
 

@@ -532,18 +532,20 @@ struct DetailedMediaItemView: View {
                 .font(.headline.weight(.semibold))
                 .frame(width: 26)
 
-            Text(item.title)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(isCurrent ? Color.white.opacity(0.66) : Color.white)
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(isCurrent ? Color.white.opacity(0.66) : Color.white)
+                    .lineLimit(2)
+
+                if let year = item.year, year.isEmpty == false {
+                    Text(year)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer(minLength: 18)
-
-            if let year = item.year {
-                Text(year)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
 
             if let rating = item.rating {
                 Text(rating)
@@ -1158,6 +1160,9 @@ struct PlaybackPlayerView: View {
 
     var body: some View {
         ZStack {
+            Color.black
+                .ignoresSafeArea()
+
             PlayerViewController(
                 videoURL: URL(string: viewModel.stream),
                 initialTime: playerStartTime,
@@ -1183,6 +1188,7 @@ struct PlaybackPlayerView: View {
                 },
                 transportControls: transportControls
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay {
             if isSwitching {
@@ -1197,6 +1203,19 @@ struct PlaybackPlayerView: View {
             guard didReceiveProgress else { return }
             viewModel.persistPlaybackProgress(position: currentPosition, duration: currentDuration, force: true)
         }
+        #if os(macOS)
+        .overlay(alignment: .topLeading) {
+            Button {
+                isPresented = false
+            } label: {
+                Label("Закрыть", systemImage: "xmark")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .keyboardShortcut(.cancelAction)
+            .padding(20)
+        }
+        #endif
     }
 
     private var transportControls: PlayerViewController.TransportControls {

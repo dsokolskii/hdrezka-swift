@@ -10,6 +10,28 @@ struct RelatedMediaTitle: Codable, Equatable, Identifiable {
     let rating: String?
     let isCurrent: Bool
 
+    static func sortedByReleaseYear(_ titles: [RelatedMediaTitle]) -> [RelatedMediaTitle] {
+        titles.enumerated().sorted { lhs, rhs in
+            let lhsYear = lhs.element.year.flatMap(Int.init)
+            let rhsYear = rhs.element.year.flatMap(Int.init)
+
+            if lhsYear != rhsYear {
+                switch (lhsYear, rhsYear) {
+                case let (lhsYear?, rhsYear?):
+                    return lhsYear < rhsYear
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+            }
+
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
     func media(fallbackCategory: Category, isSeries: Bool) -> Media {
         Media(
             title: title,
@@ -98,7 +120,7 @@ struct DetailedMedia {
         self.translations = translations
         self.seasons = seasons
         self.coverUrl = ConstantsApi.secureURLString(from: coverUrl)
-        self.relatedTitles = relatedTitles
+        self.relatedTitles = RelatedMediaTitle.sortedByReleaseYear(relatedTitles)
         self.episodeSchedule = episodeSchedule
     }
 
@@ -114,7 +136,9 @@ struct DetailedMedia {
         translations = try container.decode(OrderedDictionary<Int, String>.self, forKey: .translations)
         seasons = try container.decodeIfPresent([Int: SeasonsData].self, forKey: .seasons) ?? [:]
         coverUrl = ConstantsApi.secureURLString(from: try container.decode(String.self, forKey: .coverUrl))
-        relatedTitles = try container.decodeIfPresent([RelatedMediaTitle].self, forKey: .relatedTitles) ?? []
+        relatedTitles = RelatedMediaTitle.sortedByReleaseYear(
+            try container.decodeIfPresent([RelatedMediaTitle].self, forKey: .relatedTitles) ?? []
+        )
         episodeSchedule = try container.decodeIfPresent([EpisodeReleaseScheduleItem].self, forKey: .episodeSchedule) ?? []
     }
     

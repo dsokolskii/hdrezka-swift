@@ -128,8 +128,8 @@
 		F100000F28AB000000000001 /* MacMediaContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000E28AB000000000001 /* MacMediaContentView.swift */; };
 		F100001128AB000000000001 /* MacMediaSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001028AB000000000001 /* MacMediaSearchView.swift */; };
 		F100001328AB000000000001 /* MacImageSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001228AB000000000001 /* MacImageSupport.swift */; };
-				MAC0000120260000000000A1 /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000A1 /* MacHomeView.swift */; };
-				MAC0000120260000000000B2 /* MacDetailedMediaItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000B2 /* MacDetailedMediaItemView.swift */; };
+		MAC0000120260000000000A1 /* MacHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000A1 /* MacHomeView.swift */; };
+		MAC0000120260000000000B2 /* MacDetailedMediaItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000B2 /* MacDetailedMediaItemView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
