@@ -34,3 +34,55 @@ struct ProfileAvatarView: View {
             .frame(width: size, height: size)
     }
 }
+
+struct ProfileIdentityView: View {
+    let userProfile: RezkaUserProfile?
+    let fallbackDisplayName: String
+    let showsAvatar: Bool
+    let avatarImageSize: CGFloat
+    let avatarSlotSize: CGFloat
+
+    init(
+        userProfile: RezkaUserProfile?,
+        fallbackDisplayName: String,
+        showsAvatar: Bool = true,
+        avatarImageSize: CGFloat = 40,
+        avatarSlotSize: CGFloat = 56
+    ) {
+        self.userProfile = userProfile
+        self.fallbackDisplayName = fallbackDisplayName
+        self.showsAvatar = showsAvatar
+        self.avatarImageSize = avatarImageSize
+        self.avatarSlotSize = avatarSlotSize
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Group {
+                if showsAvatar {
+                    ProfileAvatarView(userProfile: userProfile, size: avatarImageSize)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: avatarSlotSize, height: avatarSlotSize)
+
+            Text(displayName)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
+        }
+    }
+
+    private var displayName: String {
+        let normalizedName = userProfile?.displayName
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        if normalizedName.isEmpty || normalizedName == "Профиль" {
+            return fallbackDisplayName
+        }
+
+        return normalizedName
+    }
+}

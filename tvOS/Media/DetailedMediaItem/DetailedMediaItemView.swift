@@ -1203,19 +1203,6 @@ struct PlaybackPlayerView: View {
             guard didReceiveProgress else { return }
             viewModel.persistPlaybackProgress(position: currentPosition, duration: currentDuration, force: true)
         }
-        #if os(macOS)
-        .overlay(alignment: .topLeading) {
-            Button {
-                isPresented = false
-            } label: {
-                Label("Закрыть", systemImage: "xmark")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .keyboardShortcut(.cancelAction)
-            .padding(20)
-        }
-        #endif
     }
 
     private var transportControls: PlayerViewController.TransportControls {

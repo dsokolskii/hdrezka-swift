@@ -70,7 +70,10 @@ private extension NavigationPayload {
             return self
         }
 
-        return cachedNavigation
+        return NavigationPayload(
+            categories: cachedNavigation.categories,
+            userProfile: userProfile ?? cachedNavigation.userProfile
+        )
     }
 }
 

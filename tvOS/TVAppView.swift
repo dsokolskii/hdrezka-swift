@@ -263,16 +263,13 @@ struct PlatformAppView: View {
 
     private var profileMenuOverlay: some View {
         VStack(alignment: .leading, spacing: Self.profileMenuContentSpacing) {
-            HStack(spacing: Self.profileMenuHeaderSpacing) {
-                Color.clear
-                    .frame(width: Self.profileMenuAvatarSlotSize, height: Self.profileMenuAvatarSlotSize)
-
-                Text(profileDisplayName)
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-            }
+            ProfileIdentityView(
+                userProfile: viewModel.userProfile,
+                fallbackDisplayName: authorizationViewModel.fallbackProfileName,
+                showsAvatar: false,
+                avatarImageSize: Self.profileMenuAvatarImageSize,
+                avatarSlotSize: Self.profileMenuAvatarSlotSize
+            )
             .padding(.horizontal, Self.profileMenuHeaderPadding)
             .padding(.top, Self.profileMenuHeaderPadding)
 
@@ -325,17 +322,6 @@ struct PlatformAppView: View {
         .buttonBorderShape(.roundedRectangle(radius: 24))
         .disabled(isEnabled == false)
         .focused($focusedProfileMenuItem, equals: focusTarget)
-    }
-
-    private var profileDisplayName: String {
-        let normalizedName = viewModel.userProfile?.displayName
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        if normalizedName.isEmpty || normalizedName == "Профиль" {
-            return authorizationViewModel.fallbackProfileName
-        }
-
-        return normalizedName
     }
 
     private func refreshTask() {

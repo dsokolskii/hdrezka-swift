@@ -7,6 +7,7 @@ struct PlatformAppView: View {
         case home
         case search
         case bookmarks
+        case downloads
         case settings
         case category(Category)
     }
@@ -18,6 +19,7 @@ struct PlatformAppView: View {
     @State private var selectedSidebarDestination: SidebarDestination?
     @StateObject private var navigationCoordinator = MacNavigationCoordinator()
     @StateObject private var playbackCoordinator = MacPlaybackCoordinator()
+    @StateObject private var downloadCoordinator = MacMediaDownloadCoordinator()
 
     init(viewModel: ContentViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -41,35 +43,25 @@ struct PlatformAppView: View {
     }
 
     private var authorizedContent: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                sidebar
+        HStack(spacing: 0) {
+            sidebar
 
-                Divider()
-                    .overlay(AppTheme.hairline.opacity(0.4))
+            Divider()
+                .overlay(AppTheme.hairline.opacity(0.4))
 
-                NavigationStack(path: $navigationCoordinator.path) {
-                    ZStack {
-                        detailContent
-                        overlayView
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            NavigationStack(path: $navigationCoordinator.path) {
+                ZStack {
+                    detailContent
+                    overlayView
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environmentObject(navigationCoordinator)
-                .screenBackground()
             }
-
-            if let playbackSession = playbackCoordinator.session {
-                MacPlaybackOverlay(
-                    coordinator: playbackCoordinator,
-                    session: playbackSession
-                )
-                .transition(.opacity)
-                .zIndex(1)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environmentObject(navigationCoordinator)
+            .screenBackground()
         }
         .environmentObject(playbackCoordinator)
+        .environmentObject(downloadCoordinator)
         .frame(minWidth: 960, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
         .screenBackground()
         .background(MacWindowConfigurator())
@@ -93,6 +85,7 @@ struct PlatformAppView: View {
                         sidebarButton(.home, title: "Главная", systemImage: "house.fill")
                         sidebarButton(.search, title: "Поиск", systemImage: "magnifyingglass")
                         sidebarButton(.bookmarks, title: "Закладки", systemImage: "bookmark.fill")
+                        sidebarButton(.downloads, title: "Загрузки", systemImage: "arrow.down.circle.fill")
                     }
                 }
 
@@ -180,48 +173,12 @@ struct PlatformAppView: View {
     }
 
     private var profileFooter: some View {
-        Menu {
-            Button {
-                selectSidebar(.settings)
-            } label: {
-                Label("Настройки", systemImage: "slider.horizontal.3")
-            }
-
-            Button(role: .destructive) {
-                authorizationViewModel.logout()
-            } label: {
-                Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
-            }
-        } label: {
-            HStack(spacing: 12) {
-                ProfileAvatarView(userProfile: viewModel.userProfile, size: 30)
-                    .frame(width: 30, height: 30)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profileDisplayName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Text(ConstantsApi.host)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .padding(.horizontal, 12)
+        ProfileIdentityView(
+            userProfile: viewModel.userProfile,
+            fallbackDisplayName: authorizationViewModel.fallbackProfileName
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(.ultraThinMaterial)
     }
@@ -238,6 +195,9 @@ struct PlatformAppView: View {
         case .bookmarks:
             MediaBookmarksView()
                 .id(SidebarDestination.bookmarks)
+        case .downloads:
+            MacDownloadsView()
+                .id(SidebarDestination.downloads)
         case .settings:
             MacSettingsView(onMirrorChanged: handleMirrorChanged)
                 .id(SidebarDestination.settings)
@@ -280,17 +240,6 @@ struct PlatformAppView: View {
         }
     }
 
-    private var profileDisplayName: String {
-        let normalizedName = viewModel.userProfile?.displayName
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        if normalizedName.isEmpty || normalizedName == "Профиль" {
-            return authorizationViewModel.fallbackProfileName
-        }
-
-        return normalizedName
-    }
-
     /// Переключение раздела сайдбара: сбрасывает стек навигации, чтобы
     /// запушенная страница тайтла не «зависала» поверх нового раздела.
     private func selectSidebar(_ destination: SidebarDestination) {
@@ -304,7 +253,7 @@ struct PlatformAppView: View {
         switch selectedSidebarDestination {
         case .category(let type) where validCategoryTypes.contains(type):
             return
-        case .home, .search, .bookmarks, .settings:
+        case .home, .search, .bookmarks, .downloads, .settings:
             return
         default:
             selectedSidebarDestination = .home
@@ -617,19 +566,99 @@ final class MacPlaybackSession: ObservableObject, Identifiable {
     }
 }
 
-final class MacPlaybackCoordinator: ObservableObject {
+@MainActor
+final class MacPlaybackCoordinator: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var session: MacPlaybackSession?
+    private var windowController: NSWindowController?
 
     func present(viewModel: DetailedMediaItemViewModel, startTime: Double) {
         session = MacPlaybackSession(viewModel: viewModel, startTime: startTime)
+
+        if let window = windowController?.window {
+            configureTitle(of: window, for: viewModel)
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let window = makePlayerWindow(for: viewModel)
+        let controller = NSWindowController(window: window)
+        windowController = controller
+        controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func dismiss() {
+        let activeViewModel = session?.viewModel
         session = nil
+        activeViewModel?.refreshPlaybackState()
+
+        let controller = windowController
+        windowController = nil
+        controller?.window?.delegate = nil
+        controller?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        session?.viewModel.refreshPlaybackState()
+        session = nil
+        windowController = nil
+    }
+
+    private func makePlayerWindow(for viewModel: DetailedMediaItemViewModel) -> NSWindow {
+        let activeScreen = NSApp.keyWindow?.screen ?? NSScreen.main
+        let visibleFrame = activeScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let width = min(1280, visibleFrame.width * 0.86)
+        let height = min(800, visibleFrame.height * 0.82)
+        let frame = NSRect(
+            x: visibleFrame.midX - width / 2,
+            y: visibleFrame.midY - height / 2,
+            width: width,
+            height: height
+        )
+
+        let window = NSWindow(
+            contentRect: frame,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.delegate = self
+        window.contentMinSize = NSSize(width: 720, height: 405)
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.contentViewController = NSHostingController(
+            rootView: MacPlaybackWindowContent(coordinator: self)
+                .preferredColorScheme(.dark)
+        )
+        configureTitle(of: window, for: viewModel)
+        return window
+    }
+
+    private func configureTitle(of window: NSWindow, for viewModel: DetailedMediaItemViewModel) {
+        let title = viewModel.title.isEmpty ? viewModel.media.title : viewModel.title
+        window.title = title.isEmpty ? "Плеер" : title
     }
 }
 
-private struct MacPlaybackOverlay: View {
+private struct MacPlaybackWindowContent: View {
+    @ObservedObject var coordinator: MacPlaybackCoordinator
+
+    @ViewBuilder
+    var body: some View {
+        if let session = coordinator.session {
+            MacPlaybackSessionView(coordinator: coordinator, session: session)
+                .id(session.id)
+        } else {
+            Color.black
+        }
+    }
+}
+
+private struct MacPlaybackSessionView: View {
     @ObservedObject var coordinator: MacPlaybackCoordinator
     @ObservedObject var session: MacPlaybackSession
 
@@ -646,11 +675,8 @@ private struct MacPlaybackOverlay: View {
             ),
             playerStartTime: $session.startTime
         )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: 720, minHeight: 405)
         .background(.black)
-        .onDisappear {
-            session.viewModel.refreshPlaybackState()
-        }
     }
 }
 #endif

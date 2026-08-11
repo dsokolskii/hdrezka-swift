@@ -11,6 +11,7 @@ struct MacDetailedMediaItemView: View {
 
     @EnvironmentObject private var navigationCoordinator: MacNavigationCoordinator
     @EnvironmentObject private var playbackCoordinator: MacPlaybackCoordinator
+    @EnvironmentObject private var downloadCoordinator: MacMediaDownloadCoordinator
 
     @StateObject private var viewModel: DetailedMediaItemViewModel
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
@@ -19,6 +20,7 @@ struct MacDetailedMediaItemView: View {
     @State private var playerStartTime: Double = 0
     @State private var didAttemptAutoPlayback = false
     @State private var preparingPlaybackAction: PlaybackStartAction?
+    @State private var isSeriesDownloadPresented = false
 
     private let autoResumePlaybackPosition: Double?
 
@@ -80,6 +82,14 @@ struct MacDetailedMediaItemView: View {
         } message: {
             Text(viewModel.playbackErrorMessage ?? "Попробуйте еще раз.")
         }
+        .sheet(isPresented: $isSeriesDownloadPresented) {
+            if let context = seriesDownloadContext {
+                MacSeriesDownloadView(
+                    coordinator: downloadCoordinator,
+                    context: context
+                )
+            }
+        }
         .task {
             refreshTask()
         }
@@ -88,7 +98,6 @@ struct MacDetailedMediaItemView: View {
     private var detailScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                backButtonBar
                 heroRow
                 descriptionContent
 
@@ -96,11 +105,14 @@ struct MacDetailedMediaItemView: View {
                 episodeScheduleSection
             }
             .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, 40)
+            .padding(.top, 24)
             .padding(.bottom, 56)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            backButtonBar
+        }
     }
 
     // MARK: - Back button
@@ -125,6 +137,9 @@ struct MacDetailedMediaItemView: View {
 
             Spacer(minLength: 0)
         }
+        .padding(.horizontal, AppTheme.pagePadding)
+        .padding(.top, 40)
+        .padding(.bottom, 4)
     }
 
     // MARK: - Main content row
@@ -253,6 +268,15 @@ struct MacDetailedMediaItemView: View {
             if viewModel.streams?.qualities != nil {
                 qualityMenu
             }
+
+            downloadButton
+
+            if let message = movieDownloadErrorMessage {
+                Text(message)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.red.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .menuStyle(.button)
         .buttonStyle(.bordered)
@@ -328,10 +352,128 @@ struct MacDetailedMediaItemView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var downloadButton: some View {
+        Button(action: handleDownloadButton) {
+            HStack(spacing: 7) {
+                Image(systemName: downloadButtonSystemImage)
+                Text(downloadButtonTitle)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+
+                if case .downloading(let progress)? = movieDownloadState,
+                   let progress {
+                    Text("\(Int(progress * 100))%")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.secondary)
+                } else if viewModel.media.isSeries,
+                          let mediaID = viewModel.mediaID,
+                          downloadCoordinator.activeDownloadCount(for: mediaID) > 0 {
+                    Text("\(downloadCoordinator.activeDownloadCount(for: mediaID))")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .disabled(canDownload == false || movieDownloadState?.isActive == true)
+    }
+
     private func selectorLabel(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var canDownload: Bool {
+        viewModel.mediaID != nil
+            && viewModel.currentTranslationTitle != nil
+            && viewModel.historyMedia.quality != .unknown
+            && viewModel.streams?.qualities?.contains(viewModel.historyMedia.quality) == true
+    }
+
+    private var movieDownloadKey: MacMediaDownloadKey? {
+        guard viewModel.media.isSeries == false,
+              let mediaID = viewModel.mediaID else { return nil }
+
+        return MacMediaDownloadKey(
+            mediaID: mediaID,
+            translationID: viewModel.historyMedia.translation,
+            seasonID: nil,
+            episodeID: nil,
+            quality: viewModel.historyMedia.quality
+        )
+    }
+
+    private var movieDownloadState: MacMediaDownloadState? {
+        guard let movieDownloadKey else { return nil }
+        return downloadCoordinator.state(for: movieDownloadKey)
+    }
+
+    private var movieDownloadErrorMessage: String? {
+        guard case .failed(let message)? = movieDownloadState else { return nil }
+        return message
+    }
+
+    private var downloadButtonTitle: String {
+        if viewModel.media.isSeries {
+            return "Загрузить"
+        }
+
+        switch movieDownloadState {
+        case .queued:
+            return "В очереди"
+        case .preparing:
+            return "Получение ссылки"
+        case .downloading:
+            return "Загрузка"
+        case .completed:
+            return "Показать в Finder"
+        case .failed:
+            return "Повторить загрузку"
+        case .cancelled:
+            return "Загрузить снова"
+        case nil:
+            return "Загрузить"
+        }
+    }
+
+    private var downloadButtonSystemImage: String {
+        switch movieDownloadState {
+        case .completed:
+            return "folder"
+        case .failed:
+            return "arrow.clockwise"
+        case .cancelled:
+            return "arrow.down.to.line"
+        case .queued, .preparing, .downloading:
+            return "arrow.down.circle.fill"
+        case nil:
+            return "arrow.down.to.line"
+        }
+    }
+
+    private var seriesDownloadContext: MacSeriesDownloadContext? {
+        guard viewModel.media.isSeries,
+              let mediaID = viewModel.mediaID,
+              let translationTitle = viewModel.currentTranslationTitle,
+              let seasonTitles = viewModel.seasonsInCurrentTranslation else { return nil }
+
+        let seasons = seasonTitles.map { seasonID, seasonTitle in
+            MacSeriesDownloadSeason(
+                id: seasonID,
+                title: seasonTitle,
+                episodes: viewModel.season?.episodes[seasonID] ?? []
+            )
+        }
+
+        return MacSeriesDownloadContext(
+            mediaID: mediaID,
+            title: displayTitle,
+            translationID: viewModel.historyMedia.translation,
+            translationTitle: translationTitle,
+            quality: viewModel.historyMedia.quality,
+            seasons: seasons
+        )
     }
 
     // MARK: - Facts panel
@@ -684,6 +826,34 @@ struct MacDetailedMediaItemView: View {
     }
 
     // MARK: - Actions
+
+    private func handleDownloadButton() {
+        if viewModel.media.isSeries {
+            isSeriesDownloadPresented = true
+            return
+        }
+
+        guard let movieDownloadKey else { return }
+        if case .completed = movieDownloadState {
+            downloadCoordinator.revealCompletedDownload(for: movieDownloadKey)
+            return
+        }
+
+        Task {
+            let translationTitle = viewModel.currentTranslationTitle ?? "Озвучка"
+            let suggestedFilename = "\(displayTitle) - \(translationTitle) - \(viewModel.historyMedia.quality.rawValue).mp4"
+            guard let destinationURL = await MacDownloadDestinationPicker.videoFile(
+                suggestedFilename: suggestedFilename
+            ) else { return }
+
+            downloadCoordinator.enqueueMovie(
+                key: movieDownloadKey,
+                destinationURL: destinationURL,
+                title: displayTitle,
+                subtitle: translationTitle
+            )
+        }
+    }
 
     private func selectTranslation(id: Int) async {
         do {
