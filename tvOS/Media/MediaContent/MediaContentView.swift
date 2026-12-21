@@ -628,6 +628,9 @@ struct MediaHomeView: View {
                 .padding(.trailing, AppTheme.pagePadding)
                 .padding(.vertical, 10)
             }
+            #if os(tvOS)
+            .scrollClipDisabled()
+            #endif
             .scrollIndicators(.hidden)
             .focusSection()
         }
