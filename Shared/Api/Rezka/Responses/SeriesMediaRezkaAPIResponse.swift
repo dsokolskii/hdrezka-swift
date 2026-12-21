@@ -6,33 +6,26 @@ import OrderedCollections
 struct SeasonsData: Codable {
     let seasons: OrderedDictionary<Int, String>
     let episodes: [Int: [Episode]]
-    let url: String
-    let quality: String
-    let subtitle: String?
-    let subtitlesList: [String: String]?
-    let subtitleDefault: String?
-    let thumbnails: String
-    
-    enum CodingKeys: String, CodingKey {
-        case seasons, episodes, url, quality, subtitle
-        case subtitlesList = "subtitle_lns"
-        case subtitleDefault = "subtitle_def"
-        case thumbnails
+}
+
+/// Ответ сервера: сезоны и эпизоды приходят HTML-фрагментами.
+struct SeasonsResponse: Decodable {
+    let data: SeasonsData
+
+    private enum CodingKeys: String, CodingKey {
+        case seasons, episodes
     }
-    
+
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         
         let seasonsHtml = try values.decode(String.self, forKey: .seasons)
-        seasons = SeasonsData.parseSeasons(html: seasonsHtml)
+        let seasons = Self.parseSeasons(html: seasonsHtml)
         let episodesHtml = try values.decode(String.self, forKey: .episodes)
-        episodes = SeasonsData.parseEpisodes(html: episodesHtml, seasons: seasons.keys.sorted())
-        url = try values.decode(String.self, forKey: .url)
-        quality = try values.decode(String.self, forKey: .quality)
-        subtitle = try? values.decode(String.self, forKey: .subtitle)
-        subtitlesList = try? values.decode([String: String].self, forKey: .subtitlesList)
-        subtitleDefault = try? values.decode(String.self, forKey: .subtitleDefault)
-        thumbnails = try values.decode(String.self, forKey: .thumbnails)
+        data = SeasonsData(
+            seasons: seasons,
+            episodes: Self.parseEpisodes(html: episodesHtml, seasons: seasons.keys.sorted())
+        )
     }
     
     private static func parseSeasons(html: String) -> OrderedDictionary<Int, String> {
@@ -41,8 +34,8 @@ struct SeasonsData: Codable {
             let doc = try SwiftSoup.parse(html)
             let seasons = try doc.body()?.getElementsByClass("b-simple_season__item")
             try seasons?.forEach({ season in
-                let id = try season.attr("data-tab_id")
-                value[Int(id)!] = try season.text()
+                guard let id = Int(try season.attr("data-tab_id")) else { return }
+                value[id] = try season.text()
             })
         } catch {
             print(error.localizedDescription)

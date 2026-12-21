@@ -481,18 +481,12 @@ struct DetailedMediaItemView: View {
         if item.isCurrent || item.url.isEmpty {
             relatedTitleStaticRow(item)
         } else {
-            NavigationLink {
-                DetailedMediaItemView(
-                    viewModel: DetailedMediaItemViewModel(
-                        media: item.media(
-                            fallbackCategory: viewModel.media.category,
-                            isSeries: viewModel.media.isSeries
-                        )
-                    ),
-                    bookmarkViewModel: bookmarkViewModel,
-                    onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+            NavigationLink(value: DetailRoute(
+                media: item.media(
+                    fallbackCategory: viewModel.media.category,
+                    isSeries: viewModel.media.isSeries
                 )
-            } label: {
+            )) {
                 relatedTitleRowContent(item, isCurrent: false)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
@@ -1365,6 +1359,25 @@ struct DetailedMediaItemView_Previews: PreviewProvider {
     static var previews: some View {
         NavigationView {
             DetailedMediaItemView(viewModel: DetailedMediaItemViewModel(media: Media.previewData[1]), bookmarkViewModel: MediaBookmarksViewModel.shared)
+        }
+    }
+}
+
+/// Значение для перехода на страницу тайтла: модель экрана создаётся только при открытии.
+struct DetailRoute: Hashable {
+    let media: Media
+    var autoResumePlaybackPosition: Double?
+}
+
+extension View {
+    func detailDestination(onMoveLeftToProfileMenu: @escaping () -> Void = {}) -> some View {
+        navigationDestination(for: DetailRoute.self) { route in
+            DetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: route.media),
+                bookmarkViewModel: MediaBookmarksViewModel.shared,
+                autoResumePlaybackPosition: route.autoResumePlaybackPosition,
+                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+            )
         }
     }
 }

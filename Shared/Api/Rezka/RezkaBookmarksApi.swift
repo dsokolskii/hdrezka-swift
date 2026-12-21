@@ -82,9 +82,7 @@ struct RezkaBookmarksApi {
 
     private func performMutation(url: URL, body: [URLQueryItem]) async throws -> Bool {
         var request = request(for: url, method: .post)
-        var components = URLComponents()
-        components.queryItems = body
-        request.httpBody = components.query?.data(using: .utf8)
+        request.setFormBody(body)
 
         let (data, response) = try await session.data(for: request)
 

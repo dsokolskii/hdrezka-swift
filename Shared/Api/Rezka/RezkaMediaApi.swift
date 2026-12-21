@@ -152,11 +152,11 @@ struct MediaRezkaApi {
                 throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
             }
             
-            guard let object = try? JSONDecoder().decode(SeasonsData.self , from: data) else {
+            guard let response = try? JSONDecoder().decode(SeasonsResponse.self, from: data) else {
                 throw DataError.generate(for: .rezkaConstantsApi, error: .mapping)
             }
             
-            return object
+            return response.data
             
         default:
             throw DataError.generate(for: .rezkaConstantsApi, error: .server)
@@ -241,12 +241,9 @@ struct MediaRezkaApi {
     }
 
     private func sliderRequest(for id: Int) -> URLRequest {
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = [URLQueryItem(name: "id", value: "\(id)")]
-
         var request = URLRequest(url: generateNewestSliderURL())
         request.httpMethod = ApiConstants.HttpMethod.post.rawValue
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        request.setFormBody([URLQueryItem(name: "id", value: "\(id)")])
         request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
         request.setValue("\(ConstantsApi.server)/", forHTTPHeaderField: "Referer")
         request.setValue(ConstantsApi.server, forHTTPHeaderField: "Origin")
@@ -257,15 +254,11 @@ struct MediaRezkaApi {
     }
     
     private func seasonsRequest(mediaId: Int, translationId: Int) -> URLRequest {
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = [URLQueryItem(name: "id", value: "\(mediaId)"),
-                                     URLQueryItem(name: "translator_id", value: "\(translationId)"),
-                                     URLQueryItem(name: "action", value: "get_episodes"),
-        ]
-        
         var request = URLRequest(url: URL(string: "\(ConstantsApi.server)/ajax/get_cdn_series/")!)
         request.httpMethod = ApiConstants.HttpMethod.post.rawValue
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        request.setFormBody([URLQueryItem(name: "id", value: "\(mediaId)"),
+                             URLQueryItem(name: "translator_id", value: "\(translationId)"),
+                             URLQueryItem(name: "action", value: "get_episodes")])
         request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
         request.addValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.addValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
@@ -273,7 +266,6 @@ struct MediaRezkaApi {
     }
     
     private func streamRequest(mediaId: Int, translationId: Int, season: Int?, episode: Int?) -> URLRequest {
-        var bodyComponents = URLComponents()
         var additionalData = [URLQueryItem]()
         
         if let season = season, let episode = episode {
@@ -284,14 +276,10 @@ struct MediaRezkaApi {
             additionalData = [URLQueryItem(name: "action", value: "get_movie")]
         }
         
-        bodyComponents.queryItems = [URLQueryItem(name: "id", value: "\(mediaId)"),
-                                     URLQueryItem(name: "translator_id", value: "\(translationId)")]
-        
-        bodyComponents.queryItems?.append(contentsOf: additionalData)
-        
         var request = URLRequest(url: URL(string: "\(ConstantsApi.server)/ajax/get_cdn_series/")!)
         request.httpMethod = ApiConstants.HttpMethod.post.rawValue
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        request.setFormBody([URLQueryItem(name: "id", value: "\(mediaId)"),
+                             URLQueryItem(name: "translator_id", value: "\(translationId)")] + additionalData)
         request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
         request.addValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.addValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)

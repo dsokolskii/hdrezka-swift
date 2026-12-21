@@ -17,6 +17,8 @@ final class MediaContentViewModel {
 
     private var page = 1
     private(set) var isFetching = true
+    /// Растёт при каждой перезагрузке; ответы прошлых загрузок отбрасываются.
+    private var generation = 0
 
     var newMedias: [Media] {
         medias
@@ -53,11 +55,18 @@ final class MediaContentViewModel {
     func loadMedias() async {
         if Task.isCancelled { return }
 
-        if let articles = await mediaRepository.cachedMediaList(
+        generation += 1
+        let currentGeneration = generation
+        isFetching = true
+
+        let cached = await mediaRepository.cachedMediaList(
             category: category,
             filter: selectedFilter,
             genre: selectedGenre
-        ) {
+        )
+        guard currentGeneration == generation else { return }
+
+        if let articles = cached {
             medias = articles
             phase = .fetchingNextPage(articles)
         } else {
@@ -79,8 +88,14 @@ final class MediaContentViewModel {
     private func loadData(page: Int = 1) async {
         let filter = selectedFilter
         let genre = selectedGenre
+        let currentGeneration = generation
 
         isFetching = true
+        defer {
+            if currentGeneration == generation {
+                isFetching = false
+            }
+        }
         do {
             let categoryMedias = try await mediaRepository.refreshMediaList(
                 category: category,
@@ -88,7 +103,7 @@ final class MediaContentViewModel {
                 genre: genre,
                 page: page
             )
-            if Task.isCancelled { return }
+            if Task.isCancelled || currentGeneration != generation { return }
 
             let currentMedias = page == 1 ? [] : newMedias.filter { $0.category != .loadMore }
             let updatedMedias = currentMedias + categoryMedias
@@ -97,16 +112,14 @@ final class MediaContentViewModel {
             medias = displayMedias
             phase = .success(medias)
             self.page = page + 1
-            isFetching = false
             
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled || currentGeneration != generation { return }
             if medias.isEmpty == false {
                 phase = .success(medias)
             } else {
                 phase = .failure(error)
             }
-            isFetching = false
         }
     }
 

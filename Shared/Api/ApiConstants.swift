@@ -78,3 +78,19 @@ extension Error {
 extension Notification.Name {
     static let rezkaAuthorizationRequired = Notification.Name("rezkaAuthorizationRequired")
 }
+
+extension URLRequest {
+    /// Тело `application/x-www-form-urlencoded`: экранируется всё, кроме unreserved-символов RFC 3986,
+    /// поэтому `&`, `=`, `+` и `%` в значениях доходят до сервера без искажений.
+    mutating func setFormBody(_ items: [URLQueryItem]) {
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        func encode(_ value: String) -> String {
+            value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+        }
+
+        let body = items
+            .map { "\(encode($0.name))=\(encode($0.value ?? ""))" }
+            .joined(separator: "&")
+        httpBody = Data(body.utf8)
+    }
+}

@@ -347,13 +347,7 @@ private struct MediaBookmarksItemButton: View {
         }
         .buttonStyle(.borderless)
         #else
-        NavigationLink {
-            DetailedMediaItemView(
-                viewModel: DetailedMediaItemViewModel(media: media),
-                bookmarkViewModel: bookmarkViewModel,
-                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-            )
-        } label: {
+        NavigationLink(value: DetailRoute(media: media)) {
             label
         }
         .buttonStyle(.borderless)

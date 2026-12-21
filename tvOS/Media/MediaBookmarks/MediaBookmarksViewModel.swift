@@ -200,16 +200,28 @@ final class MediaBookmarksViewModel: ObservableObject {
         var containingFolderIDs = Set<String>()
         var lastError: Error?
 
-        for folder in folders {
-            do {
-                let medias = try await api.fetchBookmarks(in: folder)
-                updateMedias(medias, in: folder.id)
-
-                if medias.contains(where: { $0.url == media.url }) {
-                    containingFolderIDs.insert(folder.id)
+        await withTaskGroup(of: (String, Result<[Media], Error>).self) { [api] group in
+            for folder in folders {
+                group.addTask {
+                    do {
+                        return (folder.id, .success(try await api.fetchBookmarks(in: folder)))
+                    } catch {
+                        return (folder.id, .failure(error))
+                    }
                 }
-            } catch {
-                lastError = error
+            }
+
+            for await (folderID, result) in group {
+                switch result {
+                case .success(let medias):
+                    updateMedias(medias, in: folderID)
+
+                    if medias.contains(where: { $0.url == media.url }) {
+                        containingFolderIDs.insert(folderID)
+                    }
+                case .failure(let error):
+                    lastError = error
+                }
             }
         }
 

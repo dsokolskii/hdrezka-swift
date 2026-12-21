@@ -101,9 +101,25 @@ private enum LegacyRezkaCredentialsStore {
     }
 }
 
-private struct RezkaAuthorizationResponse: Decodable {
+struct RezkaAuthorizationResponse: Decodable {
     let success: Bool
     let message: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case success, message
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        success = try values.decode(Bool.self, forKey: .success)
+
+        // Ошибки сайт присылает объектом по полям (`{"email": "..."}`), но бывает и строка.
+        if let fields = try? values.decode([String: String].self, forKey: .message) {
+            message = fields.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n")
+        } else {
+            message = try? values.decode(String.self, forKey: .message)
+        }
+    }
 }
 
 final class RezkaAuthorizationService {
@@ -190,13 +206,11 @@ final class RezkaAuthorizationService {
         request.setValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.setValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
 
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = [
+        request.setFormBody([
             URLQueryItem(name: "login_name", value: email),
             URLQueryItem(name: "login_password", value: password),
             URLQueryItem(name: "login_not_save", value: "0")
-        ]
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        ])
 
         let (data, response) = try await session.data(for: request)
 

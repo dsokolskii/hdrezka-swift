@@ -22,13 +22,9 @@ final class DetailedMediaItemViewModel: ObservableObject {
     
     private let cache: DiskCache<[DetailedMedia]> = .init(filename: "xcadmediacache", expirationInterval: 30 * 60)
     
-    private let historyStorage = CloudKitDataStore<[DetailedHistoryMedia]>(recordType: "HistoryMedia", recordName: "history")
-    
     private let settingsStorage = CloudKitDataStore<MediaSettings>(recordType: "SettingsMedia", recordName: "settings")
     
     private var settings: MediaSettings = .init()
-    
-    private var history: [DetailedHistoryMedia] = .init()
 
     private let playbackProgressPersistenceInterval: TimeInterval = 30
     private let immediatePlaybackProgressThreshold = 20.0
@@ -45,13 +41,8 @@ final class DetailedMediaItemViewModel: ObservableObject {
     
     @Published private(set) var historyMedia: DetailedHistoryMedia
     
-    private(set) var router = HLSURLRouter(cache: URLCache(memoryCapacity: 10 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024, diskPath: "AVPlayerCache"))
-    
-    private(set) var loader: HLSCachingLoader
-    
     init(media: Media) {
         self.media = media
-        self.loader = HLSCachingLoader(router: router, cache: router.cache)
         historyMedia = DetailedHistoryMedia(mediaId: 0)
     }
     
@@ -224,7 +215,7 @@ final class DetailedMediaItemViewModel: ObservableObject {
         settings.quality = quality
         Task {
             try? await settingsStorage.save(settings)
-            try? await persistHistory()
+            await persistHistory()
         }
     }
 
@@ -235,7 +226,7 @@ final class DetailedMediaItemViewModel: ObservableObject {
         objectWillChange.send()
 
         Task {
-            try? await persistHistory()
+            await persistHistory()
         }
     }
 
@@ -271,7 +262,6 @@ final class DetailedMediaItemViewModel: ObservableObject {
         if Task.isCancelled { return }
         
         try? await cache.loadFromDisk()
-        history = (try? await historyStorage.load()) ?? .init()
         settings = (try? await settingsStorage.load()) ?? .init()
         
         if let medias = await cache.value(forKey: "detailed_media_\(media.id)"), let media = medias.first {
@@ -299,12 +289,15 @@ final class DetailedMediaItemViewModel: ObservableObject {
                 currentTranslationId = preferedTranslation
             }
             
-            if let history = history.first(where: { $0.mediaId ==  detailedMedia.mediaId }) {
-                historyMedia = history
-                currentTranslationId = history.translation
-            } else {
+            let stored = await WatchHistoryStore.shared.entry(for: detailedMedia.mediaId)
+            let isFirstLoad = historyMedia.mediaId != detailedMedia.mediaId
+            // При повторной загрузке не откатываем ещё не сохранённый прогресс.
+            if let stored, isFirstLoad || stored.updatedAt > historyMedia.updatedAt {
+                historyMedia = stored
+            } else if isFirstLoad {
                 historyMedia = DetailedHistoryMedia(mediaId: detailedMedia.mediaId, translation: currentTranslationId)
             }
+            currentTranslationId = historyMedia.translation
             syncHistoryMetadata(with: detailedMedia)
 
             if media.isSeries {
@@ -420,7 +413,7 @@ final class DetailedMediaItemViewModel: ObservableObject {
         historyMedia.quality = resolvedQuality(for: streams)
         historyMedia.updatedAt = Date()
         
-        try await persistHistory()
+        await persistHistory()
     }
 
     private func resolvedQuality(for streams: StreamMedia?) -> Media.Quality {
@@ -447,17 +440,9 @@ final class DetailedMediaItemViewModel: ObservableObject {
         try? await settingsStorage.save(settings)
     }
 
-    private func persistHistory() async throws {
-        history.removeAll { $0.mediaId == historyMedia.mediaId }
+    private func persistHistory() async {
         syncHistoryMetadata(with: detailedMedia)
-        history.append(historyMedia)
-        history.sort { $0.updatedAt > $1.updatedAt }
-        do {
-            try await historyStorage.save(history)
-        } catch {
-            print("History cloud save failed: \(error.localizedDescription)")
-        }
-        ContinueWatchingHistorySync.write(history: history)
+        await WatchHistoryStore.shared.upsert(historyMedia)
     }
 
     private func shouldPersistPlaybackProgress(didFinish: Bool, force: Bool) -> Bool {
@@ -497,7 +482,7 @@ final class DetailedMediaItemViewModel: ObservableObject {
 
             repeat {
                 self.needsHistoryPersistenceAfterCurrent = false
-                try? await self.persistHistory()
+                await self.persistHistory()
             } while self.needsHistoryPersistenceAfterCurrent
 
             self.historyPersistenceTask = nil

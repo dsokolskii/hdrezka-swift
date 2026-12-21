@@ -31,6 +31,9 @@ actor CloudKitDataStore<T: Codable & Equatable>: DataStore {
     /// Local fallback storage when CloudKit is not configured.
     private let fallbackURL: URL
 
+    /// Прежнее расположение в Caches: читается, пока новый файл не записан.
+    private let legacyURL: URL
+
     /**
      Initializes data store for CloudKit operations.
      - Parameters:
@@ -46,12 +49,14 @@ actor CloudKitDataStore<T: Codable & Equatable>: DataStore {
         self.recordType = recordType
         self.recordID = CKRecord.ID(recordName: recordName)
 
-        let fallbackDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        self.fallbackURL = fallbackDirectory
-            .appendingPathComponent("rezka-player", isDirectory: true)
-            .appendingPathComponent("\(recordType)-\(recordName).json", isDirectory: false)
+        let relativePath = "rezka-player/\(recordType)-\(recordName).json"
+        self.legacyURL = URL.cachesDirectory.appending(path: relativePath)
+        #if os(macOS)
+        self.fallbackURL = URL.applicationSupportDirectory.appending(path: relativePath)
+        #else
+        // На tvOS приложению доступны для записи только Caches.
+        self.fallbackURL = legacyURL
+        #endif
 
         if containerIdentifier.isEmpty {
             self.container = nil
@@ -116,11 +121,12 @@ actor CloudKitDataStore<T: Codable & Equatable>: DataStore {
     }
 
     private func loadLocally() throws -> T? {
-        guard FileManager.default.fileExists(atPath: fallbackURL.path) else {
+        let url = FileManager.default.fileExists(atPath: fallbackURL.path) ? fallbackURL : legacyURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
             return nil
         }
 
-        let data = try Data(contentsOf: fallbackURL)
+        let data = try Data(contentsOf: url)
         let decoder = JSONDecoder()
         return try decoder.decode(T.self, from: data)
     }

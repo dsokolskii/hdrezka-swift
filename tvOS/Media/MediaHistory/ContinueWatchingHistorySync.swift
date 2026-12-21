@@ -16,13 +16,77 @@ enum ContinueWatchingEligibility {
     }
 }
 
+/// Единственный владелец истории просмотра. Наружу и внутрь отдаются копии,
+/// чтобы сохранённые записи не менялись во время кодирования.
+@MainActor
+final class WatchHistoryStore {
+    static let shared = WatchHistoryStore()
+
+    private let storage: CloudKitDataStore<[DetailedHistoryMedia]>
+    private var items: [DetailedHistoryMedia] = []
+    private var loadTask: Task<Void, Never>?
+    private var saveTask: Task<Void, Never>?
+
+    init(storage: CloudKitDataStore<[DetailedHistoryMedia]> = .init(recordType: "HistoryMedia", recordName: "history")) {
+        self.storage = storage
+    }
+
+    func all() async -> [DetailedHistoryMedia] {
+        await loadIfNeeded()
+        return items
+    }
+
+    func entry(for mediaId: Int) async -> DetailedHistoryMedia? {
+        await loadIfNeeded()
+        return items.first { $0.mediaId == mediaId }?.copy()
+    }
+
+    func upsert(_ entry: DetailedHistoryMedia) async {
+        let snapshot = entry.copy()
+        await loadIfNeeded()
+        items.removeAll { $0.mediaId == snapshot.mediaId }
+        items.append(snapshot)
+        items.sort { $0.updatedAt > $1.updatedAt }
+        await persist()
+    }
+
+    func remove(mediaId: Int) async {
+        await loadIfNeeded()
+        guard items.contains(where: { $0.mediaId == mediaId }) else { return }
+        items.removeAll { $0.mediaId == mediaId }
+        await persist()
+    }
+
+    private func loadIfNeeded() async {
+        if loadTask == nil {
+            loadTask = Task {
+                items = (try? await storage.load()) ?? []
+            }
+        }
+        await loadTask?.value
+    }
+
+    /// Записи идут строго по очереди: более старый снимок не перезапишет новый.
+    private func persist() async {
+        let snapshot = items
+        let previous = saveTask
+        let task = Task { [storage] in
+            await previous?.value
+            do {
+                try await storage.save(snapshot)
+            } catch {
+                print("History save failed: \(error.localizedDescription)")
+            }
+        }
+        saveTask = task
+        ContinueWatchingHistorySync.write(history: snapshot)
+        await task.value
+    }
+}
+
 enum ContinueWatchingHistorySync {
     private static let maxRecentContinueItems = 6
     private static let progressEqualityTolerance = 1.0
-    private static let historyStore = CloudKitDataStore<[DetailedHistoryMedia]>(
-        recordType: "HistoryMedia",
-        recordName: "history"
-    )
 
     static func write(history: [DetailedHistoryMedia]) {
         let mappedItems = Array(history
@@ -45,10 +109,10 @@ enum ContinueWatchingHistorySync {
         }
     }
 
-    /// Полностью удаляет тайтл из истории просмотра (CloudKit) и из подборки
+    /// Полностью удаляет тайтл из истории просмотра и из подборки
     /// «Продолжить просмотр» (а также из Top Shelf). Прогресс просмотра теряется,
     /// тайтл снова появится только при следующем просмотре «с нуля».
-    /// Локальная подборка и Top Shelf обновляются синхронно, CloudKit чистится в фоне.
+    /// Локальная подборка и Top Shelf обновляются синхронно, история чистится в фоне.
     static func removeFromHistory(mediaId: Int) {
         // 1. Мгновенно убираем тайтл из локальной подборки и обновляем Top Shelf.
         let currentItems = ContinueWatchingStore.load()?.items ?? []
@@ -60,15 +124,10 @@ enum ContinueWatchingHistorySync {
             notifyTopShelfContentChanged()
         }
 
-        // 2. Удаляем тайтл из полной истории в CloudKit, чтобы он не вернулся
+        // 2. Удаляем тайтл из полной истории, чтобы он не вернулся
         //    после перезапуска приложения (refreshFromStoredHistory).
         Task {
-            guard var history = try? await historyStore.load() else { return }
-            let beforeCount = history.count
-            history.removeAll { $0.mediaId == mediaId }
-            guard history.count != beforeCount else { return }
-
-            try? await historyStore.save(history)
+            await WatchHistoryStore.shared.remove(mediaId: mediaId)
         }
     }
 
@@ -109,7 +168,7 @@ enum ContinueWatchingHistorySync {
 
     private static func reconcileWithExisting(_ mappedItems: [ContinueWatchingPayload.Item]) -> [ContinueWatchingPayload.Item] {
         let existingItems = ContinueWatchingStore.load()?.items ?? []
-        let existingByMediaId = Dictionary(uniqueKeysWithValues: existingItems.map { ($0.mediaId, $0) })
+        let existingByMediaId = Dictionary(existingItems.map { ($0.mediaId, $0) }, uniquingKeysWith: { first, _ in first })
 
         let reconciled = mappedItems
             .map { item -> ContinueWatchingPayload.Item in
@@ -252,7 +311,8 @@ enum ContinueWatchingHistorySync {
     }
 
     static func refreshFromStoredHistory() async {
-        guard let history = try? await historyStore.load(), history.isEmpty == false else {
+        let history = await WatchHistoryStore.shared.all()
+        guard history.isEmpty == false else {
             return
         }
 

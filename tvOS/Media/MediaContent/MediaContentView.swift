@@ -69,13 +69,7 @@ struct MediaContentView: View {
                                 .onAppear(perform: loadMoreTask)
                         } else {
                             let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
-                            NavigationLink {
-                                DetailedMediaItemView(
-                                    viewModel: DetailedMediaItemViewModel(media: media),
-                                    bookmarkViewModel: bookmarkViewModel,
-                                    onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-                                )
-                            } label: {
+                            NavigationLink(value: DetailRoute(media: media)) {
                                 MediaItemViewView(media: media, isBookmarked: isBookmarked)
                                     .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
                             }
@@ -585,14 +579,10 @@ struct MediaHomeView: View {
                                 pendingResumePositions[media.id] = item.autoResumePlaybackPosition
                             })
                             #else
-                            NavigationLink {
-                                DetailedMediaItemView(
-                                    viewModel: DetailedMediaItemViewModel(media: media),
-                                    bookmarkViewModel: bookmarkViewModel,
-                                    autoResumePlaybackPosition: item.autoResumePlaybackPosition,
-                                    onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-                                )
-                            } label: {
+                            NavigationLink(value: DetailRoute(
+                                media: media,
+                                autoResumePlaybackPosition: item.autoResumePlaybackPosition
+                            )) {
                                 shelfItemLabel(media: media, isBookmarked: isBookmarked)
                             }
                             .buttonStyle(.borderless)

@@ -25,8 +25,7 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
             else if let list = try infoLine.getElementsByClass("persons-list-holder").first {
                 let spans = try list.getElementsByTag("span")
                 let title = try spans.first?.text() ?? ""
-                let index = title.index(title.startIndex, offsetBy: title.count)
-                let persons = (try items.first?.text() ?? "")[index...]
+                let persons = (try items.first?.text() ?? "").dropFirst(title.count)
                 info[title] = String(persons)
             }
         })
@@ -58,8 +57,12 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
         relatedTitles = RelatedMediaTitle.sortedByReleaseYear(relatedTitles)
         let episodeSchedule = try DetailedMediaRezkaAPIResponse.episodeSchedule(in: doc)
         
+        guard let numericMediaId = Int(mediaId) else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .mapping)
+        }
+
         detailedMedia = DetailedMedia(
-            mediaId: Int(mediaId)!,
+            mediaId: numericMediaId,
             title: title,
             titleOriginal: originalTitle,
             info: info,
@@ -82,8 +85,7 @@ struct DetailedMediaRezkaAPIResponse: Decodable {
             
             for search in ["initCDNSeriesEvents", "initCDNMoviesEvents"] {
                 if let pos = script.firstRange(of: search) {
-                    let startIndex = script.index(pos.upperBound, offsetBy: 1)
-                    let components = String(script[startIndex...]).split(separator: ", ")
+                    let components = String(script[pos.upperBound...].dropFirst()).split(separator: ", ")
                     if components.count > 1, let id = Int(components[1]) {
                         translations[id] = translation
                         break

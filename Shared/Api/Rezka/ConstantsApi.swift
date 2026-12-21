@@ -109,20 +109,7 @@ enum ConstantsApi {
     }
 }
 
-final class RezkaURLSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession,
-                    didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        completeAuthenticationChallenge(challenge, source: "session", completionHandler: completionHandler)
-    }
-
-    func urlSession(_ session: URLSession,
-                    task: URLSessionTask,
-                    didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        completeAuthenticationChallenge(challenge, source: "task", completionHandler: completionHandler)
-    }
-
+final class RezkaURLSessionDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession,
                     task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
@@ -141,30 +128,8 @@ final class RezkaURLSessionDelegate: NSObject, URLSessionDelegate, URLSessionTas
         print("RezkaURLSession redirect \(response.statusCode) \(response.url?.absoluteString ?? "nil") -> \(resolvedRequest.url?.absoluteString ?? "nil")")
         completionHandler(resolvedRequest)
     }
-
-    private func completeAuthenticationChallenge(_ challenge: URLAuthenticationChallenge,
-                                                 source: String,
-                                                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        let method = challenge.protectionSpace.authenticationMethod
-        let host = challenge.protectionSpace.host
-        print("RezkaURLSession challenge[\(source)] method=\(method) host=\(host)")
-
-        guard method == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
-            return
-        }
-
-        completionHandler(.useCredential, URLCredential(trust: trust))
-    }
 }
 
 enum RezkaURLSession {
-    private static let delegate = RezkaURLSessionDelegate()
-
-    static let shared: URLSession = make()
-
-    static func make(configuration: URLSessionConfiguration = .default) -> URLSession {
-        URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-    }
+    static let shared = URLSession(configuration: .default, delegate: RezkaURLSessionDelegate(), delegateQueue: nil)
 }

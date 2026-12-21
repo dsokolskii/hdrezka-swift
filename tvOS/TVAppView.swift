@@ -36,7 +36,6 @@ struct PlatformAppView: View {
     }
 
     @Environment(AppContainer.self) private var container
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AuthorizationViewModel.self) private var authorizationViewModel
 
     @State private var viewModel: ContentViewModel
@@ -81,11 +80,14 @@ struct PlatformAppView: View {
             presentPendingTopShelfMediaIfPossible()
         }
         .fullScreenCover(item: $presentedTopShelfRequest) { request in
-            DetailedMediaItemView(
-                viewModel: DetailedMediaItemViewModel(media: request.media),
-                bookmarkViewModel: MediaBookmarksViewModel.shared,
-                autoResumePlaybackPosition: request.playbackPosition
-            )
+            NavigationStack {
+                DetailedMediaItemView(
+                    viewModel: DetailedMediaItemViewModel(media: request.media),
+                    bookmarkViewModel: MediaBookmarksViewModel.shared,
+                    autoResumePlaybackPosition: request.playbackPosition
+                )
+                .detailDestination()
+            }
         }
         .toolbar {
             if authorizationViewModel.isAuthenticated {
@@ -105,7 +107,8 @@ struct PlatformAppView: View {
                     TabView(selection: $selectedTab) {
                         MediaHomeView(
                             viewModel: container.makeMediaHomeViewModel(),
-                            onMoveLeftToProfileMenu: focusProfileMenuButton
+                            onMoveLeftToProfileMenu: focusProfileMenuButton,
+                            focusRequest: contentFocusRequest
                         )
                         .tag(HomeTab.home)
                         .tabItem {
@@ -132,14 +135,13 @@ struct PlatformAppView: View {
 
                     overlayView
                 }
-                .onChange(of: horizontalSizeClass) { _, _ in
-                }
                 .screenBackground()
                 .onFirstAppear {
                     selectedTab = .home
                     refreshTask()
                     notifyTopShelfContentChanged()
                 }
+                .detailDestination(onMoveLeftToProfileMenu: focusProfileMenuButton)
                 .navigationDestination(isPresented: $isSearchPresented) {
                     MediaSearchView(
                         viewModel: container.makeSearchViewModel(),
@@ -390,7 +392,10 @@ struct PlatformAppView: View {
             return nil
         }
 
-        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        let query = Dictionary(
+            (components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+            uniquingKeysWith: { first, _ in first }
+        )
         let mediaURL = query["media_url"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard mediaURL.isEmpty == false else { return nil }
         let playbackPosition = Double(query["playback_position"] ?? "") ?? 0
@@ -429,8 +434,15 @@ struct PlatformAppView: View {
 private struct TVAuthorizationView: View {
     @Environment(AuthorizationViewModel.self) private var authorizationViewModel
 
+    // В полях tvOS нет вставки из буфера, поэтому отладочная сборка
+    // в симуляторе берёт логин и пароль из переменных окружения.
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var email = ProcessInfo.processInfo.environment["REZKA_EMAIL"] ?? ""
+    @State private var password = ProcessInfo.processInfo.environment["REZKA_PASSWORD"] ?? ""
+    #else
     @State private var email = ""
     @State private var password = ""
+    #endif
 
     var body: some View {
         ZStack {
