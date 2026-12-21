@@ -1,7 +1,7 @@
 import Foundation
 
 struct RezkaBookmarksApi {
-    private let session = RezkaURLSession.shared
+    private let httpClient = RezkaHTTPClient()
 
     func fetchBookmarks(folderID: String? = nil) async throws -> BookmarkLibrary {
         let baseLibrary = try await fetchBookmarksPage(url: URL(string: "\(ConstantsApi.server)/favorites/")!, folderID: nil)
@@ -51,25 +51,15 @@ struct RezkaBookmarksApi {
 
     private func fetchBookmarksPage(url: URL, folderID: String?) async throws -> BookmarkLibrary {
         let request = request(for: url, method: .get)
-        let (data, response) = try await session.data(for: request)
-
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
+        let (data, _) = try await httpClient.data(for: request, domain: .rezkaConstantsApi)
+        let html = String(decoding: data, as: UTF8.self)
+        guard html.isEmpty == false else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
         }
-
-        switch response.statusCode {
-        case 200...299:
-            let html = String(decoding: data, as: UTF8.self)
-            guard html.isEmpty == false else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
-            }
-            guard html.isRezkaLoginPage == false else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
-            }
-            return try BookmarksRezkaAPIResponse(from: html, currentFolderID: folderID).library
-        default:
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
+        guard html.isRezkaLoginPage == false else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
         }
+        return try BookmarksRezkaAPIResponse(from: html, currentFolderID: folderID).library
     }
 
     private func performMutation(body: [URLQueryItem]) async throws {
@@ -84,17 +74,17 @@ struct RezkaBookmarksApi {
         var request = request(for: url, method: .post)
         request.setFormBody(body)
 
-        let (data, response) = try await session.data(for: request)
-
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
-        }
-
-        let text = String(decoding: data, as: UTF8.self)
+        let (data, response) = try await httpClient.data(
+            for: request,
+            domain: .rezkaConstantsApi,
+            acceptedStatusCodes: 100...599
+        )
 
         guard (200...299).contains(response.statusCode) else {
             return false
         }
+
+        let text = String(decoding: data, as: UTF8.self)
 
         guard text.isRezkaLoginPage == false else {
             throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)

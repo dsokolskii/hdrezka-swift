@@ -212,11 +212,11 @@ final class RezkaAuthorizationService {
             URLQueryItem(name: "login_not_save", value: "0")
         ])
 
-        let (data, response) = try await session.data(for: request)
-
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
-        }
+        let (data, response) = try await RezkaHTTPClient(session: session).data(
+            for: request,
+            domain: .rezkaConstantsApi,
+            acceptedStatusCodes: 200...200
+        )
 
         let headers = response.allHeaderFields.reduce(into: [String: String]()) { partialResult, item in
             guard let key = item.key as? String,
@@ -229,10 +229,6 @@ final class RezkaAuthorizationService {
 
         for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) {
             cookieStorage.setCookie(cookie)
-        }
-
-        guard response.statusCode == 200 else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
         }
 
         let loginResponse = try JSONDecoder().decode(RezkaAuthorizationResponse.self, from: data)

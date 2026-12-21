@@ -16,4 +16,16 @@ enum DataFetchPhase<T> {
             nil
         }
     }
+
+    /// Оверлей загрузки, ошибки или пустого результата перекрывает контент.
+    func isBlockingOverlayPresented(isEmpty: (T) -> Bool) -> Bool {
+        switch self {
+        case .fetching, .failure:
+            true
+        case .success(let value):
+            isEmpty(value)
+        case .fetchingNextPage:
+            false
+        }
+    }
 }

@@ -83,6 +83,15 @@
 		MAC0000120260000000000C3 /* MacMediaDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000C3 /* MacMediaDownload.swift */; };
 		MAC0000120260000000000D4 /* MacSeriesDownloadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000D4 /* MacSeriesDownloadView.swift */; };
 		MAC0000120260000000000E5 /* MacDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = MAC0000220260000000000E5 /* MacDownloadsView.swift */; };
+		04396E0FA25C409D018EFB09 /* RezkaHTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025148E2710DA19D04396E0F /* RezkaHTTPClient.swift */; };
+		C695F7A12CDA1E37472EB1FD /* SiteSettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5538D1C49FBA42DC695F7A1 /* SiteSettingsViewModel.swift */; };
+		A6D8B4657335F029621104CB /* DetailedMediaItemActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0F368F11DDC2E8A6D8B465 /* DetailedMediaItemActions.swift */; };
+		BC4C456B5A57E9DF787E719B /* DetailedMediaItemMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F11B2743F25881DBC4C456B /* DetailedMediaItemMenus.swift */; };
+		E50590547DB7D2F2A1417F67 /* DetailedMediaItemAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5C1D804400DB6BE5059054 /* DetailedMediaItemAlerts.swift */; };
+		D8269FCC8D8901EB38D1334E /* EpisodeMetadataFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F12FD45F119AF838D8269FCC /* EpisodeMetadataFormatting.swift */; };
+		BCD6CABD1D98BFA74DE133CE /* MediaGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79709F66B4CB996DBCD6CABD /* MediaGrid.swift */; };
+		F35AEC40DBCDE14E2C5EC6E9 /* MacHLSDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69C21D5C67711229F35AEC40 /* MacHLSDownloader.swift */; };
+		535DD99AFFF2013C581C53F6 /* MacDownloadFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF5ED798D1EE554535DD99A /* MacDownloadFiles.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -188,6 +197,15 @@
 		MAC0000220260000000000C3 /* MacMediaDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMediaDownload.swift; sourceTree = "<group>"; };
 		MAC0000220260000000000D4 /* MacSeriesDownloadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSeriesDownloadView.swift; sourceTree = "<group>"; };
 		MAC0000220260000000000E5 /* MacDownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDownloadsView.swift; sourceTree = "<group>"; };
+		025148E2710DA19D04396E0F /* RezkaHTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RezkaHTTPClient.swift; sourceTree = "<group>"; };
+		D5538D1C49FBA42DC695F7A1 /* SiteSettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSettingsViewModel.swift; sourceTree = "<group>"; };
+		DA0F368F11DDC2E8A6D8B465 /* DetailedMediaItemActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailedMediaItemActions.swift; sourceTree = "<group>"; };
+		5F11B2743F25881DBC4C456B /* DetailedMediaItemMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailedMediaItemMenus.swift; sourceTree = "<group>"; };
+		0F5C1D804400DB6BE5059054 /* DetailedMediaItemAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailedMediaItemAlerts.swift; sourceTree = "<group>"; };
+		F12FD45F119AF838D8269FCC /* EpisodeMetadataFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeMetadataFormatting.swift; sourceTree = "<group>"; };
+		79709F66B4CB996DBCD6CABD /* MediaGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaGrid.swift; sourceTree = "<group>"; };
+		69C21D5C67711229F35AEC40 /* MacHLSDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacHLSDownloader.swift; sourceTree = "<group>"; };
+		CDF5ED798D1EE554535DD99A /* MacDownloadFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDownloadFiles.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -241,8 +259,6 @@
 			isa = PBXGroup;
 			children = (
 				A5A7416028F6F34500B884F7 /* DetailedMediaItemView.swift */,
-				A5A7417728F73E0D00B884F7 /* DetailedMediaItemViewModel.swift */,
-				A5FEBD7B29D5F77B0008D8D3 /* DetailedHistoryMedia.swift */,
 			);
 			path = DetailedMediaItem;
 			sourceTree = "<group>";
@@ -250,6 +266,7 @@
 		2858B6542FA8FFC700328B1C /* App */ = {
 			isa = PBXGroup;
 			children = (
+				D5538D1C49FBA42DC695F7A1 /* SiteSettingsViewModel.swift */,
 				F100000028AB000000000001 /* AppChrome.swift */,
 				F1000A0028AB000000000001 /* AppButton.swift */,
 				287960752FA90283006FC3CF /* AppContainer.swift */,
@@ -320,6 +337,7 @@
 		A50D8FCD28ABF503008C66AA /* MediaContent */ = {
 			isa = PBXGroup;
 			children = (
+				79709F66B4CB996DBCD6CABD /* MediaGrid.swift */,
 				A5DF36DD28EC871B00E0C5C0 /* MediaContentViewModel.swift */,
 			);
 			path = MediaContent;
@@ -459,6 +477,12 @@
 		A5A7417628F73DA300B884F7 /* DetailedMediaItem */ = {
 			isa = PBXGroup;
 			children = (
+				F12FD45F119AF838D8269FCC /* EpisodeMetadataFormatting.swift */,
+				0F5C1D804400DB6BE5059054 /* DetailedMediaItemAlerts.swift */,
+				5F11B2743F25881DBC4C456B /* DetailedMediaItemMenus.swift */,
+				DA0F368F11DDC2E8A6D8B465 /* DetailedMediaItemActions.swift */,
+				A5FEBD7B29D5F77B0008D8D3 /* DetailedHistoryMedia.swift */,
+				A5A7417728F73E0D00B884F7 /* DetailedMediaItemViewModel.swift */,
 				A5A7416928F738F500B884F7 /* DetailedMedia.swift */,
 			);
 			path = DetailedMediaItem;
@@ -467,6 +491,7 @@
 		A5A741D32902E0E100B884F7 /* Rezka */ = {
 			isa = PBXGroup;
 			children = (
+				025148E2710DA19D04396E0F /* RezkaHTTPClient.swift */,
 				A5A7416D28F73A2D00B884F7 /* Responses */,
 				A5BB8F5628AEB8920070CC77 /* RezkaMediaApi.swift */,
 				D4E9C7132F02000200B00101 /* RezkaBookmarksApi.swift */,
@@ -560,6 +585,8 @@
 		F100001628AB000000000001 /* macOS */ = {
 			isa = PBXGroup;
 			children = (
+				CDF5ED798D1EE554535DD99A /* MacDownloadFiles.swift */,
+				69C21D5C67711229F35AEC40 /* MacHLSDownloader.swift */,
 				F100000C28AB000000000001 /* MacAppView.swift */,
 				F100000E28AB000000000001 /* MacMediaContentView.swift */,
 				F100001028AB000000000001 /* MacMediaSearchView.swift */,
@@ -683,6 +710,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				535DD99AFFF2013C581C53F6 /* MacDownloadFiles.swift in Sources */,
+				F35AEC40DBCDE14E2C5EC6E9 /* MacHLSDownloader.swift in Sources */,
+				BCD6CABD1D98BFA74DE133CE /* MediaGrid.swift in Sources */,
+				D8269FCC8D8901EB38D1334E /* EpisodeMetadataFormatting.swift in Sources */,
+				E50590547DB7D2F2A1417F67 /* DetailedMediaItemAlerts.swift in Sources */,
+				BC4C456B5A57E9DF787E719B /* DetailedMediaItemMenus.swift in Sources */,
+				A6D8B4657335F029621104CB /* DetailedMediaItemActions.swift in Sources */,
+				C695F7A12CDA1E37472EB1FD /* SiteSettingsViewModel.swift in Sources */,
+				04396E0FA25C409D018EFB09 /* RezkaHTTPClient.swift in Sources */,
 				A5A7417128F73A4200B884F7 /* DetailedMediaRezkaAPIResponse.swift in Sources */,
 				287960822FA90283006FC3CF /* RezkaAuthorizationService.swift in Sources */,
 				A598C19028B2A7730034717C /* EmptyPlaceholderView.swift in Sources */,

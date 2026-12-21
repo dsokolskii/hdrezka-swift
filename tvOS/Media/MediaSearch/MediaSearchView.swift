@@ -61,30 +61,25 @@ struct MediaSearchContentView: View {
                         subtitle: "Результаты выглядят как единая витрина: крупные постеры, мягкий свет и быстрые действия."
                     )
 
-                    LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
-                        ForEach(Array(viewModel.newMedias.enumerated()), id: \.element.id) { index, media in
-                            let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
-
-                            NavigationLink {
-                                DetailedMediaItemView(
-                                    viewModel: DetailedMediaItemViewModel(media: media),
-                                    bookmarkViewModel: bookmarkViewModel,
-                                    onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
-                                )
-                            } label: {
-                                MediaItemViewView(media: media, isBookmarked: isBookmarked)
-                                    .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
-                            }
-                            .focusEffectDisabled()
-                            .buttonStyle(.borderless)
-                            .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
+                    MediaGrid(
+                        medias: viewModel.newMedias,
+                        columns: columns,
+                        spacing: AppTheme.gridSpacing,
+                        canLoadMore: viewModel.canLoadMore,
+                        loadMore: loadMoreTask
+                    ) { media, index in
+                        NavigationLink {
+                            DetailedMediaItemView(
+                                viewModel: DetailedMediaItemViewModel(media: media),
+                                bookmarkViewModel: bookmarkViewModel,
+                                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+                            )
+                        } label: {
+                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
                         }
-
-                        if viewModel.canLoadMore {
-                            Color.clear
-                                .frame(height: 1)
-                                .onAppear(perform: loadMoreTask)
-                        }
+                        .focusEffectDisabled()
+                        .buttonStyle(.borderless)
+                        .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
                     }
                     .padding(.bottom, 48)
                 }
@@ -99,18 +94,8 @@ struct MediaSearchContentView: View {
         }
     }
 
-    @ViewBuilder
     private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            LoadingPanel()
-        case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "Ничего не найдено", image: nil)
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-        default:
-            EmptyView()
-        }
+        MediaListOverlay(phase: viewModel.phase, retry: refreshTask)
     }
 
     private func refreshTask() {
@@ -130,16 +115,7 @@ struct MediaSearchContentView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        switch viewModel.phase {
-        case .fetching:
-            true
-        case .success(let medias):
-            medias.isEmpty
-        case .failure:
-            true
-        case .fetchingNextPage:
-            false
-        }
+        viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
 }
 

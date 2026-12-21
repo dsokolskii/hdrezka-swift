@@ -20,22 +20,17 @@ struct MacMediaSearchView: View {
                         searchHint
                     }
 
-                    LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
-                        ForEach(viewModel.newMedias, id: \.id) { media in
-                            let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
-
-                            NavigationLink(value: media) {
-                                MediaItemViewView(media: media, isBookmarked: isBookmarked)
-                                    .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
-                            }
-                            .buttonStyle(.borderless)
+                    MediaGrid(
+                        medias: viewModel.newMedias,
+                        columns: columns,
+                        spacing: AppTheme.gridSpacing,
+                        canLoadMore: viewModel.canLoadMore,
+                        loadMore: loadMoreTask
+                    ) { media, _ in
+                        NavigationLink(value: media) {
+                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
                         }
-
-                        if viewModel.canLoadMore {
-                            Color.clear
-                                .frame(height: 1)
-                                .onAppear(perform: loadMoreTask)
-                        }
+                        .buttonStyle(.borderless)
                     }
                     .padding(.bottom, 48)
                 }
@@ -116,19 +111,12 @@ struct MacMediaSearchView: View {
 
     @ViewBuilder
     private var overlayView: some View {
-        if normalizedSearchText.isEmpty {
-            EmptyView()
-        } else {
-            switch viewModel.phase {
-            case .fetching:
-                LoadingPanel()
-            case .success(let medias) where medias.isEmpty:
-                EmptyPlaceholderView(text: "Ничего не найдено", image: Image(systemName: "magnifyingglass"))
-            case .failure(let error):
-                RetryView(text: error.localizedDescription, retryAction: refreshTask)
-            default:
-                EmptyView()
-            }
+        if normalizedSearchText.isEmpty == false {
+            MediaListOverlay(
+                phase: viewModel.phase,
+                emptyImage: Image(systemName: "magnifyingglass"),
+                retry: refreshTask
+            )
         }
     }
 
@@ -145,20 +133,7 @@ struct MacMediaSearchView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        guard normalizedSearchText.isEmpty == false else {
-            return false
-        }
-
-        switch viewModel.phase {
-        case .fetching:
-            return true
-        case .success(let medias):
-            return medias.isEmpty
-        case .failure:
-            return true
-        case .fetchingNextPage:
-            return false
-        }
+        normalizedSearchText.isEmpty == false && viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
 
     private var normalizedSearchText: String {

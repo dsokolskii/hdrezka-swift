@@ -47,24 +47,18 @@ struct MediaContentView: View {
                     subcategoryRail
                 }
 
-                LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
-                    ForEach(Array(viewModel.newMedias.enumerated()), id: \.element.id) { index, media in
-                        if media.category == .loadMore {
-                            Color.clear
-                                .frame(width: MediaItemViewView.coverSize.width, height: 1)
-                                .onAppear(perform: loadMoreTask)
-                        } else {
-                            let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
-                            NavigationLink(value: DetailRoute(media: media)) {
-                                MediaItemViewView(media: media, isBookmarked: isBookmarked)
-                                    .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
-                            }
-//                            .focusEffectDisabled()
-                            .buttonStyle(.borderless)
-                            .focused($focusedTarget, equals: .media(media.id))
-                            .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
-                        }
+                MediaGrid(
+                    medias: viewModel.newMedias,
+                    columns: columns,
+                    spacing: AppTheme.gridSpacing,
+                    loadMore: loadMoreTask
+                ) { media, index in
+                    NavigationLink(value: DetailRoute(media: media)) {
+                        MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
                     }
+                    .buttonStyle(.borderless)
+                    .focused($focusedTarget, equals: .media(media.id))
+                    .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
                 }
                 .padding(.bottom, 48)
             }
@@ -149,24 +143,10 @@ struct MediaContentView: View {
         }
     }
     
-    @ViewBuilder
     private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            progress
-        case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "Ничего не найдено", image: nil)
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-        default: EmptyView()
-        }
+        MediaListOverlay(phase: viewModel.phase, retry: refreshTask)
     }
-    
-    @ViewBuilder
-    private var progress: some View {
-        LoadingPanel()
-    }
-    
+
     private func refreshTask() {
         Task {
             await viewModel.loadMedias()
@@ -184,16 +164,7 @@ struct MediaContentView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        switch viewModel.phase {
-        case .fetching:
-            true
-        case .success(let medias):
-            medias.isEmpty
-        case .failure:
-            true
-        case .fetchingNextPage:
-            false
-        }
+        viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
 }
 
@@ -633,16 +604,7 @@ struct MediaHomeView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        switch viewModel.phase {
-        case .fetching:
-            true
-        case .success(let shelves):
-            shelves.isEmpty
-        case .failure:
-            true
-        case .fetchingNextPage:
-            false
-        }
+        viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
 }
 

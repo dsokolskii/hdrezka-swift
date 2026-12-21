@@ -23,22 +23,16 @@ struct MacMediaContentView: View {
 
                     subcategoryRail
 
-                    LazyVGrid(columns: columns, alignment: .center, spacing: AppTheme.gridSpacing) {
-                        ForEach(Array(mediaItems.enumerated()), id: \.element.id) { _, media in
-                            if media.category == .loadMore {
-                                Color.clear
-                                    .frame(width: MediaItemViewView.coverSize.width, height: 1)
-                                    .onAppear(perform: loadMoreTask)
-                            } else {
-                                let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
-
-                                NavigationLink(value: media) {
-                                    MediaItemViewView(media: media, isBookmarked: isBookmarked)
-                                        .frame(width: MediaItemViewView.coverSize.width, height: MediaItemViewView.coverSize.height)
-                                }
-                                .buttonStyle(.borderless)
-                            }
+                    MediaGrid(
+                        medias: mediaItems,
+                        columns: columns,
+                        spacing: AppTheme.gridSpacing,
+                        loadMore: loadMoreTask
+                    ) { media, _ in
+                        NavigationLink(value: media) {
+                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
                         }
+                        .buttonStyle(.borderless)
                     }
                     .padding(.bottom, 48)
                 }
@@ -168,18 +162,8 @@ struct MacMediaContentView: View {
         }
     }
 
-    @ViewBuilder
     private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            LoadingPanel()
-        case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "Ничего не найдено", image: nil)
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-        default:
-            EmptyView()
-        }
+        MediaListOverlay(phase: viewModel.phase, retry: refreshTask)
     }
 
     private func refreshTask() {
@@ -195,16 +179,7 @@ struct MacMediaContentView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        switch viewModel.phase {
-        case .fetching:
-            true
-        case .success(let medias):
-            medias.isEmpty
-        case .failure:
-            true
-        case .fetchingNextPage:
-            false
-        }
+        viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
 }
 #endif

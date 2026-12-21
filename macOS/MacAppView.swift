@@ -221,9 +221,7 @@ struct PlatformAppView: View {
 
 private struct MacAuthorizationView: View {
     @Environment(AuthorizationViewModel.self) private var authorizationViewModel
-
-    @State private var email = ""
-    @State private var password = ""
+    @State private var form = LoginForm()
 
     var body: some View {
         ZStack {
@@ -246,11 +244,11 @@ private struct MacAuthorizationView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
-                    TextField("Email", text: $email)
+                    TextField("Email", text: $form.email)
                         .autocorrectionDisabled()
                         .textFieldStyle(RoundedBorderTextFieldStyle())
 
-                    SecureField("Пароль", text: $password)
+                    SecureField("Пароль", text: $form.password)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
 
                     if let errorMessage = authorizationViewModel.errorMessage {
@@ -259,7 +257,7 @@ private struct MacAuthorizationView: View {
                             .foregroundStyle(.red.opacity(0.9))
                     }
 
-                    Button(action: login) {
+                    Button(action: { form.submit(to: authorizationViewModel) }) {
                         HStack {
                             if authorizationViewModel.isLoading {
                                 ProgressView()
@@ -281,15 +279,6 @@ private struct MacAuthorizationView: View {
             .padding(32)
         }
     }
-
-    private func login() {
-        Task {
-            await authorizationViewModel.login(email: email, password: password)
-            if authorizationViewModel.isAuthenticated {
-                password = ""
-            }
-        }
-    }
 }
 
 private struct MacSettingsView: View {
@@ -298,13 +287,12 @@ private struct MacSettingsView: View {
 
     let onMirrorChanged: () -> Void
 
-    @State private var mirror = ConstantsApi.host
-    @State private var statusMessage: String?
+    @State private var settingsViewModel = SiteSettingsViewModel()
 
     var body: some View {
         Form {
             Section {
-                TextField("Зеркало", text: $mirror, prompt: Text(ConstantsApi.defaultHost))
+                TextField("Зеркало", text: $settingsViewModel.mirror, prompt: Text(ConstantsApi.defaultHost))
                     .autocorrectionDisabled()
                     .help("Адрес активного зеркала HDRezka. По умолчанию: \(ConstantsApi.defaultHost)")
 
@@ -316,7 +304,7 @@ private struct MacSettingsView: View {
                         .appButton()
                 }
 
-                if let statusMessage {
+                if let statusMessage = settingsViewModel.statusMessage {
                     Text(statusMessage)
                         .foregroundStyle(.secondary)
                 }
@@ -349,34 +337,11 @@ private struct MacSettingsView: View {
     }
 
     private func saveMirror() {
-        guard let normalizedHost = ConstantsApi.normalizedHost(from: mirror) else {
-            statusMessage = "Введите корректный домен зеркала"
-            return
-        }
-
-        let previousHost = ConstantsApi.host
-        ConstantsApi.setHost(normalizedHost)
-        mirror = normalizedHost
-
-        if previousHost != normalizedHost {
-            statusMessage = "Зеркало сохранено"
-            onMirrorChanged()
-        } else {
-            statusMessage = "Это зеркало уже используется"
-        }
+        settingsViewModel.saveMirror(onChange: onMirrorChanged)
     }
 
     private func resetMirror() {
-        let previousHost = ConstantsApi.host
-        ConstantsApi.resetHost()
-        mirror = ConstantsApi.defaultHost
-
-        if previousHost != ConstantsApi.defaultHost {
-            statusMessage = "Зеркало сброшено"
-            onMirrorChanged()
-        } else {
-            statusMessage = "Используется зеркало по умолчанию"
-        }
+        settingsViewModel.resetMirror(onChange: onMirrorChanged)
     }
 }
 

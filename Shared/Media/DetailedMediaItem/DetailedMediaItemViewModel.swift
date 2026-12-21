@@ -16,6 +16,8 @@ final class DetailedMediaItemViewModel: ObservableObject {
     @Published var phase = DataFetchPhase<DetailedMedia>.fetching
     @Published private(set) var isFetching = true
     @Published private(set) var isPreparingPlayback = false
+    @Published var preparingPlaybackAction: PlaybackStartAction?
+    var didAttemptAutoPlayback = false
     @Published private(set) var playbackErrorMessage: String?
     
     private let rezkaAPI = MediaRezkaApi()
@@ -584,16 +586,12 @@ final class DetailedMediaItemViewModel: ObservableObject {
         request.setValue(ConstantsApi.server, forHTTPHeaderField: "Origin")
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
 
-        do {
-            let (_, response) = try await RezkaURLSession.shared.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse else {
-                return false
-            }
-
-            return (200...399).contains(httpResponse.statusCode)
-        } catch {
-            return false
-        }
+        let response = try? await RezkaHTTPClient().data(
+            for: request,
+            domain: .rezkaConstantsApi,
+            acceptedStatusCodes: 200...399
+        )
+        return response != nil
     }
 
     func presentPlaybackError(_ error: Error) {

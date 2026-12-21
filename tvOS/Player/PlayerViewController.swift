@@ -50,8 +50,9 @@ struct PlayerViewController: Representable {
 
         static let logURL = FileManager.default.temporaryDirectory.appendingPathComponent("player-debug.log")
 
-        static func log(_ message: String) {
-            let line = "[\(Date())] \(message)\n"
+        static func log(_ message: @autoclosure () -> String) {
+            #if DEBUG
+            let line = "[\(Date())] \(message())\n"
             print(line, terminator: "")
 
             if let data = line.data(using: .utf8) {
@@ -63,6 +64,7 @@ struct PlayerViewController: Representable {
                     _ = try? handle.write(contentsOf: data)
                 }
             }
+            #endif
         }
 
         func attach(

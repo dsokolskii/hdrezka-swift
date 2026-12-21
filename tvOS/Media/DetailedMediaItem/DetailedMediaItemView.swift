@@ -35,11 +35,6 @@ struct DetailedMediaItemView: View {
         }
     }
 
-    private enum PlaybackStartAction: Equatable {
-        case play
-        case resume
-    }
-
     private enum DetailSectionFocusTarget: Hashable {
         case relatedTitle(String)
         case scheduleRow(String)
@@ -55,8 +50,6 @@ struct DetailedMediaItemView: View {
     @State private var suppressEpisodeMenu = false
     @State private var isPlayerPresented = false
     @State private var playerStartTime: Double = 0
-    @State private var didAttemptAutoPlayback = false
-    @State private var preparingPlaybackAction: PlaybackStartAction?
     @FocusState private var focusedHeroControl: HeroControl?
     @FocusState private var focusedDetailSectionTarget: DetailSectionFocusTarget?
 
@@ -88,41 +81,7 @@ struct DetailedMediaItemView: View {
                     await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
                 }
         }
-        .overlay(overlayView)
-        .alert(
-            "Не удалось обновить закладки",
-            isPresented: Binding(
-                get: { bookmarkViewModel.actionErrorMessage != nil },
-                set: { isPresented in
-                    if isPresented == false {
-                        bookmarkViewModel.clearActionError()
-                    }
-                }
-            )
-        ) {
-            Button("Хорошо", role: .cancel) {
-                bookmarkViewModel.clearActionError()
-            }
-        } message: {
-            Text(bookmarkViewModel.actionErrorMessage ?? "Попробуйте еще раз.")
-        }
-        .alert(
-            "Не удалось загрузить видео",
-            isPresented: Binding(
-                get: { viewModel.playbackErrorMessage != nil },
-                set: { isPresented in
-                    if isPresented == false {
-                        viewModel.clearPlaybackError()
-                    }
-                }
-            )
-        ) {
-            Button("Хорошо", role: .cancel) {
-                viewModel.clearPlaybackError()
-            }
-        } message: {
-            Text(viewModel.playbackErrorMessage ?? "Попробуйте еще раз.")
-        }
+        .detailedMediaItemAlerts(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel, retry: refreshTask)
     }
     
     private var detailView: some View {
@@ -229,7 +188,7 @@ struct DetailedMediaItemView: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
                 Menu {
-                    bookmarkFolderMenu
+                    BookmarkFolderMenuItems(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel)
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
                         .symbolRenderingMode(.hierarchical)
@@ -241,7 +200,7 @@ struct DetailedMediaItemView: View {
                 .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating || bookmarkViewModel.folders.isEmpty)
 
                 Button {
-                    startPlaybackFromBeginning()
+                    startPlayback(.play)
                 } label: {
                     playButtonLabel
                 }
@@ -251,7 +210,7 @@ struct DetailedMediaItemView: View {
 
                 if viewModel.resumePlaybackPosition != nil {
                     Button {
-                        continuePlayback()
+                        startPlayback(.resume)
                     } label: {
                         continuePlaybackLabel
                     }
@@ -284,19 +243,7 @@ struct DetailedMediaItemView: View {
 
     private var translationMenu: some View {
         Menu {
-            ForEach(Array(viewModel.translations.enumerated()), id: \.offset) { _, translation in
-                Button {
-                    Task {
-                        await selectTranslation(id: translation.key)
-                    }
-                } label: {
-                    if viewModel.currentTranslationTitle == translation.value {
-                        Label(translation.value, systemImage: "checkmark")
-                    } else {
-                        Text(translation.value)
-                    }
-                }
-            }
+            TranslationMenuItems(viewModel: viewModel)
         } label: {
             Label(viewModel.currentTranslationTitle ?? "-", systemImage: "quote.bubble")
         }
@@ -312,21 +259,7 @@ struct DetailedMediaItemView: View {
                 .appButton(size: .small)
         } else {
             Menu {
-                if let seasons = viewModel.seasonsInCurrentTranslation {
-                    ForEach(seasons.keys.compactMap({ Int($0) }), id: \.self) { seasonId in
-                        Button {
-                            Task {
-                                await selectSeason(id: seasonId)
-                            }
-                        } label: {
-                            if viewModel.currentSeasonTitle == seasons[seasonId] {
-                                Label(seasons[seasonId] ?? "", systemImage: "checkmark")
-                            } else {
-                                Text(seasons[seasonId] ?? "")
-                            }
-                        }
-                    }
-                }
+                SeasonMenuItems(viewModel: viewModel)
             } label: {
                 Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
             }
@@ -337,7 +270,7 @@ struct DetailedMediaItemView: View {
                 guard let nextSeasonId = viewModel.nextSeasonId else { return }
                 suppressSeasonMenu = true
                 Task {
-                    await selectSeason(id: nextSeasonId)
+                    await viewModel.selectSeason(id: nextSeasonId)
                     try? await Task.sleep(nanoseconds: 200_000_000)
                     suppressSeasonMenu = false
                 }
@@ -352,21 +285,7 @@ struct DetailedMediaItemView: View {
                 .appButton(size: .small)
         } else {
             Menu {
-                if let episodes = viewModel.episodes {
-                    ForEach(episodes, id: \.id) { episode in
-                        Button {
-                            Task {
-                                await selectEpisode(id: episode.id)
-                            }
-                        } label: {
-                            if viewModel.currentEpisodeTitle == episode.title {
-                                Label(episode.title, systemImage: "checkmark")
-                            } else {
-                                Text(episode.title)
-                            }
-                        }
-                    }
-                }
+                EpisodeMenuItems(viewModel: viewModel)
             } label: {
                 Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
             }
@@ -376,7 +295,7 @@ struct DetailedMediaItemView: View {
                 guard let nextEpisode = viewModel.nextEpisodeId else { return }
                 suppressEpisodeMenu = true
                 Task {
-                    await selectEpisode(id: nextEpisode)
+                    await viewModel.selectEpisode(id: nextEpisode)
                     try? await Task.sleep(nanoseconds: 200_000_000)
                     suppressEpisodeMenu = false
                 }
@@ -386,21 +305,7 @@ struct DetailedMediaItemView: View {
 
     private var qualityMenu: some View {
         Menu {
-            if let qualities = viewModel.streams?.qualities {
-                ForEach(qualities, id: \.rawValue) { quality in
-                    Button {
-                        Task {
-                            await selectQuality(id: quality)
-                        }
-                    } label: {
-                        if viewModel.historyMedia.quality == quality {
-                            Label(quality.rawValue, systemImage: "checkmark")
-                        } else {
-                            Text(quality.rawValue)
-                        }
-                    }
-                }
-            }
+            QualityMenuItems(viewModel: viewModel)
         } label: {
             Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
         }
@@ -410,7 +315,7 @@ struct DetailedMediaItemView: View {
     }
 
     private var playButtonLabel: some View {
-        playbackStatusIcon(isLoading: preparingPlaybackAction == .play)
+        playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .play)
     }
 
     private func playbackStatusIcon(isLoading: Bool) -> some View {
@@ -441,8 +346,8 @@ struct DetailedMediaItemView: View {
         return VStack(alignment: .leading, spacing: 24) {
             SectionHeader(
                 eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
-                title: displayTitle,
-                subtitle: displaySubtitle
+                title: viewModel.displayTitle,
+                subtitle: viewModel.displaySubtitle
             )
 
             if viewModel.description.isEmpty == false {
@@ -580,7 +485,7 @@ struct DetailedMediaItemView: View {
     }
 
     private func episodeScheduleRow(_ item: EpisodeReleaseScheduleItem) -> some View {
-        let metadata = episodeMetadata(for: item.episode)
+        let metadata = item.episode.detailedEpisodeMetadata
 
         return HStack(alignment: .center, spacing: 24) {
             HStack(alignment: .top, spacing: 14) {
@@ -667,18 +572,6 @@ struct DetailedMediaItemView: View {
         }
     }
 
-    private var displayTitle: String {
-        viewModel.title.isEmpty ? viewModel.media.title : viewModel.title
-    }
-
-    private var displaySubtitle: String {
-        if viewModel.originalTitle.isEmpty == false {
-            return viewModel.originalTitle
-        }
-
-        return viewModel.media.descriptionShort.isEmpty ? "Выберите озвучку, сезон, эпизод и качество перед запуском." : viewModel.media.descriptionShort
-    }
-
     private func factsGrid(contentWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(viewModel.info.elements.enumerated()), id: \.offset) { _, item in
@@ -748,96 +641,11 @@ struct DetailedMediaItemView: View {
         }
     }
 
-    private func episodeMetadata(for text: String) -> (season: String, episode: String?) {
-        let normalized = text
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let pattern = #"^(\d+\s+сезон)\s+(\d+\s+серия)$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return (normalized, nil)
-        }
-
-        let range = NSRange(normalized.startIndex..<normalized.endIndex, in: normalized)
-        guard let match = regex.firstMatch(in: normalized, range: range),
-              let seasonRange = Range(match.range(at: 1), in: normalized) else {
-            return (normalized, nil)
-        }
-
-        let season = String(normalized[seasonRange])
-        let episode = Range(match.range(at: 2), in: normalized).map { String(normalized[$0]) }
-        return (season, episode)
-    }
-    
-    private func selectTranslation(id: Int) async {
-        do {
-            try await viewModel.setCurrentTranslation(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
-        }
-    }
-    
-    private func selectSeason(id: Int) async {
-        do {
-            try await viewModel.setCurrentSeason(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
-        }
-    }
-    
-    private func selectEpisode(id: Int) async {
-        do {
-            try await viewModel.setCurrentEpisode(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
-        }
-    }
-    
-    private func selectQuality(id: Media.Quality) async {
-      viewModel.setQuality(id)
-    }
-
-    @ViewBuilder
-    private var bookmarkFolderMenu: some View {
-        ForEach(bookmarkViewModel.folders) { folder in
-            let isSelected = bookmarkViewModel.isBookmarked(viewModel.media, in: folder)
-
-            Button {
-                guard let mediaID = viewModel.mediaID else { return }
-
-                Task {
-                    if isSelected {
-                        await bookmarkViewModel.removeBookmark(media: viewModel.media, mediaID: mediaID, from: folder.id)
-                    } else {
-                        await bookmarkViewModel.addBookmark(media: viewModel.media, mediaID: mediaID, to: folder.id)
-                    }
-                }
-            } label: {
-                if isSelected {
-                    Label(folder.name, systemImage: "checkmark")
-                } else {
-                    Text(folder.name)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            LoadingPanel()
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-            
-        default: EmptyView()
-        }
-    }
     
     @ViewBuilder
     private var continuePlaybackLabel: some View {
         HStack(spacing: 8) {
-            playbackStatusIcon(isLoading: preparingPlaybackAction == .resume)
+            playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .resume)
             Text(viewModel.resumePlaybackCompactTitle)
                 .fontWeight(.semibold)
                 .lineLimit(1)
@@ -847,50 +655,23 @@ struct DetailedMediaItemView: View {
     private func refreshTask() {
         Task {
             await viewModel.loadDetailedMedia()
-            startAutoResumePlaybackIfNeeded()
-        }
-    }
-
-    private func startAutoResumePlaybackIfNeeded() {
-        guard didAttemptAutoPlayback == false else { return }
-        guard let requestedStartPosition = autoResumePlaybackPosition else { return }
-        guard requestedStartPosition >= 0 else { return }
-        guard viewModel.phase.value != nil else { return }
-
-        didAttemptAutoPlayback = true
-
-        Task {
-            if await viewModel.preparePlayback() {
-                let fallbackPosition = viewModel.resumePlaybackPosition ?? 0
-                playerStartTime = requestedStartPosition > 0 ? requestedStartPosition : fallbackPosition
-                isPlayerPresented = true
+            if let time = await viewModel.autoResumePlayback(from: autoResumePlaybackPosition) {
+                play(from: time)
             }
         }
     }
 
-    private func startPlaybackFromBeginning() {
+    private func startPlayback(_ action: PlaybackStartAction) {
         Task {
-            preparingPlaybackAction = .play
-            defer { preparingPlaybackAction = nil }
-
-            if await viewModel.preparePlayback() {
-                playerStartTime = 0
-                viewModel.clearPlaybackProgress()
-                isPlayerPresented = true
+            if let time = await viewModel.startPlayback(action) {
+                play(from: time)
             }
         }
     }
 
-    private func continuePlayback() {
-        Task {
-            preparingPlaybackAction = .resume
-            defer { preparingPlaybackAction = nil }
-
-            if await viewModel.preparePlayback() {
-                playerStartTime = viewModel.resumePlaybackPosition ?? 0
-                isPlayerPresented = true
-            }
-        }
+    private func play(from time: Double) {
+        playerStartTime = time
+        isPlayerPresented = true
     }
 }
 

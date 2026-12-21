@@ -125,7 +125,9 @@ final class RezkaURLSessionDelegate: NSObject, URLSessionTaskDelegate {
             }
         }
 
+        #if DEBUG
         print("RezkaURLSession redirect \(response.statusCode) \(response.url?.absoluteString ?? "nil") -> \(resolvedRequest.url?.absoluteString ?? "nil")")
+        #endif
         completionHandler(resolvedRequest)
     }
 }

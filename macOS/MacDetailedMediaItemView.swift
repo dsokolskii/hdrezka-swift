@@ -4,11 +4,6 @@ import SwiftUI
 /// Нативная страница тайтла для macOS с той же структурой, что и tvOS:
 /// постер и управление слева, факты о тайтле справа, основное описание ниже.
 struct MacDetailedMediaItemView: View {
-    private enum PlaybackStartAction: Equatable {
-        case play
-        case resume
-    }
-
     @EnvironmentObject private var playbackCoordinator: MacPlaybackCoordinator
     @EnvironmentObject private var downloadCoordinator: MacMediaDownloadCoordinator
 
@@ -16,8 +11,6 @@ struct MacDetailedMediaItemView: View {
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
 
     @State private var playerStartTime: Double = 0
-    @State private var didAttemptAutoPlayback = false
-    @State private var preparingPlaybackAction: PlaybackStartAction?
     @State private var isSeriesDownloadPresented = false
 
     private let autoResumePlaybackPosition: Double?
@@ -38,47 +31,13 @@ struct MacDetailedMediaItemView: View {
 
             detailScroll
         }
-        .overlay(overlayView)
         .navigationDestination(for: Media.self) { media in
             MacDetailedMediaItemView(
                 viewModel: DetailedMediaItemViewModel(media: media),
                 bookmarkViewModel: bookmarkViewModel
             )
         }
-        .alert(
-            "Не удалось обновить закладки",
-            isPresented: Binding(
-                get: { bookmarkViewModel.actionErrorMessage != nil },
-                set: { isPresented in
-                    if isPresented == false {
-                        bookmarkViewModel.clearActionError()
-                    }
-                }
-            )
-        ) {
-            Button("Хорошо", role: .cancel) {
-                bookmarkViewModel.clearActionError()
-            }
-        } message: {
-            Text(bookmarkViewModel.actionErrorMessage ?? "Попробуйте еще раз.")
-        }
-        .alert(
-            "Не удалось загрузить видео",
-            isPresented: Binding(
-                get: { viewModel.playbackErrorMessage != nil },
-                set: { isPresented in
-                    if isPresented == false {
-                        viewModel.clearPlaybackError()
-                    }
-                }
-            )
-        ) {
-            Button("Хорошо", role: .cancel) {
-                viewModel.clearPlaybackError()
-            }
-        } message: {
-            Text(viewModel.playbackErrorMessage ?? "Попробуйте еще раз.")
-        }
+        .detailedMediaItemAlerts(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel, retry: refreshTask)
         .sheet(isPresented: $isSeriesDownloadPresented) {
             if let context = seriesDownloadContext {
                 MacSeriesDownloadView(
@@ -161,7 +120,7 @@ struct MacDetailedMediaItemView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Menu {
-                    bookmarkFolderMenu
+                    BookmarkFolderMenuItems(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel)
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
                         .foregroundStyle(bookmarkViewModel.isBookmarked(for: viewModel.media) ? .yellow : .white)
@@ -176,7 +135,7 @@ struct MacDetailedMediaItemView: View {
                 }
 
                 Button {
-                    startPlaybackFromBeginning()
+                    startPlayback(.play)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "play.fill")
@@ -187,7 +146,7 @@ struct MacDetailedMediaItemView: View {
                 .appButton(.primary)
                 .disabled(viewModel.isPreparingPlayback)
                 .overlay {
-                    if preparingPlaybackAction == .play {
+                    if viewModel.preparingPlaybackAction == .play {
                         ProgressView()
                             .controlSize(.small)
                     }
@@ -196,7 +155,7 @@ struct MacDetailedMediaItemView: View {
 
             if viewModel.resumePlaybackPosition != nil {
                 Button {
-                    continuePlayback()
+                    startPlayback(.resume)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "forward.fill")
@@ -207,7 +166,7 @@ struct MacDetailedMediaItemView: View {
                 }
                 .disabled(viewModel.isPreparingPlayback)
                 .overlay {
-                    if preparingPlaybackAction == .resume {
+                    if viewModel.preparingPlaybackAction == .resume {
                         ProgressView()
                             .controlSize(.small)
                     }
@@ -250,13 +209,13 @@ struct MacDetailedMediaItemView: View {
                 .tracking(1.4)
                 .foregroundStyle(.secondary)
 
-            Text(displayTitle)
+            Text(viewModel.displayTitle)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(3)
 
-            if displaySubtitle.isEmpty == false {
-                Text(displaySubtitle)
+            if viewModel.displaySubtitle.isEmpty == false {
+                Text(viewModel.displaySubtitle)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -277,7 +236,7 @@ struct MacDetailedMediaItemView: View {
     @ViewBuilder
     private func translationMenu(title: String) -> some View {
         Menu {
-            translationMenuItems
+            TranslationMenuItems(viewModel: viewModel)
         } label: {
             selectorLabel(title, systemImage: "quote.bubble")
         }
@@ -286,7 +245,7 @@ struct MacDetailedMediaItemView: View {
 
     private var qualityMenu: some View {
         Menu {
-            qualitiesMenuItems
+            QualityMenuItems(viewModel: viewModel)
         } label: {
             selectorLabel(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
         }
@@ -295,7 +254,7 @@ struct MacDetailedMediaItemView: View {
 
     private var seasonMenu: some View {
         Menu {
-            seasonsMenuItems
+            SeasonMenuItems(viewModel: viewModel)
         } label: {
             selectorLabel(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
         }
@@ -304,7 +263,7 @@ struct MacDetailedMediaItemView: View {
 
     private var episodeMenu: some View {
         Menu {
-            episodesMenuItems
+            EpisodeMenuItems(viewModel: viewModel)
         } label: {
             selectorLabel(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
         }
@@ -427,7 +386,7 @@ struct MacDetailedMediaItemView: View {
 
         return MacSeriesDownloadContext(
             mediaID: mediaID,
-            title: displayTitle,
+            title: viewModel.displayTitle,
             translationID: viewModel.historyMedia.translation,
             translationTitle: translationTitle,
             quality: viewModel.historyMedia.quality,
@@ -564,7 +523,7 @@ struct MacDetailedMediaItemView: View {
     }
 
     private func episodeScheduleRow(_ item: EpisodeReleaseScheduleItem) -> some View {
-        let metadata = episodeMetadata(for: item.episode)
+        let metadata = item.episode.detailedEpisodeMetadata
 
         return HStack(alignment: .center, spacing: 14) {
             Image(systemName: item.isReleased ? "checkmark.circle.fill" : "calendar")
@@ -605,169 +564,6 @@ struct MacDetailedMediaItemView: View {
         .padding(.vertical, 6)
     }
 
-    // MARK: - Display helpers
-
-    private var displayTitle: String {
-        viewModel.title.isEmpty ? viewModel.media.title : viewModel.title
-    }
-
-    private var displaySubtitle: String {
-        if viewModel.originalTitle.isEmpty == false {
-            return viewModel.originalTitle
-        }
-
-        return viewModel.media.descriptionShort.isEmpty
-            ? "Выберите озвучку, сезон, эпизод и качество перед запуском."
-            : viewModel.media.descriptionShort
-    }
-
-    private func episodeMetadata(for text: String) -> (season: String, episode: String?) {
-        let normalized = text
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let pattern = #"^(\d+\s+сезон)\s+(\d+\s+серия)$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return (normalized, nil)
-        }
-
-        let range = NSRange(normalized.startIndex..<normalized.endIndex, in: normalized)
-        guard let match = regex.firstMatch(in: normalized, range: range),
-              let seasonRange = Range(match.range(at: 1), in: normalized) else {
-            return (normalized, nil)
-        }
-
-        let season = String(normalized[seasonRange])
-        let episode = Range(match.range(at: 2), in: normalized).map { String(normalized[$0]) }
-        return (season, episode)
-    }
-
-    // MARK: - Overlay
-
-    @ViewBuilder
-    private var overlayView: some View {
-        switch viewModel.phase {
-        case .fetching:
-            LoadingPanel()
-        case .failure(let error):
-            RetryView(text: error.localizedDescription, retryAction: refreshTask)
-        default:
-            EmptyView()
-        }
-    }
-
-    // MARK: - Menus
-
-    @ViewBuilder
-    private var bookmarkFolderMenu: some View {
-        ForEach(bookmarkViewModel.folders) { folder in
-            let isSelected = bookmarkViewModel.isBookmarked(viewModel.media, in: folder)
-
-            Button {
-                guard let mediaID = viewModel.mediaID else { return }
-
-                Task {
-                    if isSelected {
-                        await bookmarkViewModel.removeBookmark(media: viewModel.media, mediaID: mediaID, from: folder.id)
-                    } else {
-                        await bookmarkViewModel.addBookmark(media: viewModel.media, mediaID: mediaID, to: folder.id)
-                    }
-                }
-            } label: {
-                if isSelected {
-                    Label(folder.name, systemImage: "checkmark")
-                } else {
-                    Text(folder.name)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var translationMenuItems: some View {
-        let items = viewModel.translations
-        let currentTitle = viewModel.currentTranslationTitle
-
-        ForEach(Array(zip(items.values.indices, items)), id: \.0) { _, translation in
-            Button {
-                Task {
-                    await selectTranslation(id: translation.key)
-                }
-            } label: {
-                if currentTitle == translation.value {
-                    Label(translation.value, systemImage: "checkmark")
-                } else {
-                    Text(translation.value)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var seasonsMenuItems: some View {
-        if let seasons = viewModel.seasonsInCurrentTranslation {
-            let items = seasons.keys.compactMap({ Int($0) })
-            let currentTitle = viewModel.currentSeasonTitle
-
-            ForEach(items, id: \.self) { item in
-                let name = seasons[item] ?? ""
-                Button {
-                    Task {
-                        await selectSeason(id: item)
-                    }
-                } label: {
-                    if currentTitle == name {
-                        Label(name, systemImage: "checkmark")
-                    } else {
-                        Text(name)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var episodesMenuItems: some View {
-        if let episodes = viewModel.episodes {
-            let currentTitle = viewModel.currentEpisodeTitle
-
-            ForEach(episodes, id: \.id) { episode in
-                Button {
-                    Task {
-                        await selectEpisode(id: episode.id)
-                    }
-                } label: {
-                    if currentTitle == episode.title {
-                        Label(episode.title, systemImage: "checkmark")
-                    } else {
-                        Text(episode.title)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var qualitiesMenuItems: some View {
-        if let qualities = viewModel.streams?.qualities {
-            let currentTitle = viewModel.historyMedia.quality.rawValue
-
-            ForEach(qualities, id: \.rawValue) { quality in
-                Button {
-                    Task {
-                        viewModel.setQuality(quality)
-                    }
-                } label: {
-                    if currentTitle == quality.rawValue {
-                        Label(quality.rawValue, systemImage: "checkmark")
-                    } else {
-                        Text(quality.rawValue)
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: - Actions
 
     private func handleDownloadButton() {
@@ -784,7 +580,7 @@ struct MacDetailedMediaItemView: View {
 
         Task {
             let translationTitle = viewModel.currentTranslationTitle ?? "Озвучка"
-            let suggestedFilename = "\(displayTitle) - \(translationTitle) - \(viewModel.historyMedia.quality.rawValue).mp4"
+            let suggestedFilename = "\(viewModel.displayTitle) - \(translationTitle) - \(viewModel.historyMedia.quality.rawValue).mp4"
             guard let destinationURL = await MacDownloadDestinationPicker.videoFile(
                 suggestedFilename: suggestedFilename
             ) else { return }
@@ -792,83 +588,32 @@ struct MacDetailedMediaItemView: View {
             downloadCoordinator.enqueueMovie(
                 key: movieDownloadKey,
                 destinationURL: destinationURL,
-                title: displayTitle,
+                title: viewModel.displayTitle,
                 subtitle: translationTitle
             )
-        }
-    }
-
-    private func selectTranslation(id: Int) async {
-        do {
-            try await viewModel.setCurrentTranslation(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
-        }
-    }
-
-    private func selectSeason(id: Int) async {
-        do {
-            try await viewModel.setCurrentSeason(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
-        }
-    }
-
-    private func selectEpisode(id: Int) async {
-        do {
-            try await viewModel.setCurrentEpisode(id: id)
-        } catch {
-            viewModel.presentPlaybackError(error)
         }
     }
 
     private func refreshTask() {
         Task {
             await viewModel.loadDetailedMedia()
-            startAutoResumePlaybackIfNeeded()
-        }
-    }
-
-    private func startAutoResumePlaybackIfNeeded() {
-        guard didAttemptAutoPlayback == false else { return }
-        guard let requestedStartPosition = autoResumePlaybackPosition else { return }
-        guard requestedStartPosition >= 0 else { return }
-        guard viewModel.phase.value != nil else { return }
-
-        didAttemptAutoPlayback = true
-
-        Task {
-            if await viewModel.preparePlayback() {
-                let fallbackPosition = viewModel.resumePlaybackPosition ?? 0
-                playerStartTime = requestedStartPosition > 0 ? requestedStartPosition : fallbackPosition
-                presentPlayer()
+            if let time = await viewModel.autoResumePlayback(from: autoResumePlaybackPosition) {
+                play(from: time)
             }
         }
     }
 
-    private func startPlaybackFromBeginning() {
+    private func startPlayback(_ action: PlaybackStartAction) {
         Task {
-            preparingPlaybackAction = .play
-            defer { preparingPlaybackAction = nil }
-
-            if await viewModel.preparePlayback() {
-                playerStartTime = 0
-                viewModel.clearPlaybackProgress()
-                presentPlayer()
+            if let time = await viewModel.startPlayback(action) {
+                play(from: time)
             }
         }
     }
 
-    private func continuePlayback() {
-        Task {
-            preparingPlaybackAction = .resume
-            defer { preparingPlaybackAction = nil }
-
-            if await viewModel.preparePlayback() {
-                playerStartTime = viewModel.resumePlaybackPosition ?? 0
-                presentPlayer()
-            }
-        }
+    private func play(from time: Double) {
+        playerStartTime = time
+        presentPlayer()
     }
 
     private func presentPlayer() {

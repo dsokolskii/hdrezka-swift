@@ -340,16 +340,7 @@ struct PlatformAppView: View {
     }
 
     private var isBlockingOverlayPresented: Bool {
-        switch viewModel.phase {
-        case .fetching:
-            true
-        case .success(let navigation):
-            navigation.categories.isEmpty
-        case .failure:
-            true
-        case .fetchingNextPage:
-            false
-        }
+        viewModel.phase.isBlockingOverlayPresented { $0.categories.isEmpty }
     }
 
     private func presentPendingTopShelfMediaIfPossible() {
@@ -409,16 +400,7 @@ struct PlatformAppView: View {
 
 private struct TVAuthorizationView: View {
     @Environment(AuthorizationViewModel.self) private var authorizationViewModel
-
-    // В полях tvOS нет вставки из буфера, поэтому отладочная сборка
-    // в симуляторе берёт логин и пароль из переменных окружения.
-    #if DEBUG && targetEnvironment(simulator)
-    @State private var email = ProcessInfo.processInfo.environment["REZKA_EMAIL"] ?? ""
-    @State private var password = ProcessInfo.processInfo.environment["REZKA_PASSWORD"] ?? ""
-    #else
-    @State private var email = ""
-    @State private var password = ""
-    #endif
+    @State private var form = LoginForm()
 
     var body: some View {
         ZStack {
@@ -445,7 +427,7 @@ private struct TVAuthorizationView: View {
                 VStack(spacing: 12) {
                     TextField(
                         "",
-                        text: $email,
+                        text: $form.email,
                         prompt: Text("Email").foregroundStyle(.white.opacity(0.58))
                     )
                     .textInputAutocapitalization(.never)
@@ -455,7 +437,7 @@ private struct TVAuthorizationView: View {
 
                     SecureField(
                         "",
-                        text: $password,
+                        text: $form.password,
                         prompt: Text("Пароль").foregroundStyle(.white.opacity(0.58))
                     )
                     .textContentType(.password)
@@ -467,7 +449,7 @@ private struct TVAuthorizationView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    Button(action: login) {
+                    Button(action: { form.submit(to: authorizationViewModel) }) {
                         HStack {
                             if authorizationViewModel.isLoading {
                                 ProgressView()
@@ -489,15 +471,6 @@ private struct TVAuthorizationView: View {
             .padding(24)
         }
     }
-
-    private func login() {
-        Task {
-            await authorizationViewModel.login(email: email, password: password)
-            if authorizationViewModel.isAuthenticated {
-                password = ""
-            }
-        }
-    }
 }
 
 private struct TVSettingsView: View {
@@ -514,8 +487,7 @@ private struct TVSettingsView: View {
     let onMoveLeftToProfileMenu: () -> Void
     let onMirrorChanged: () -> Void
 
-    @State private var mirror = ConstantsApi.host
-    @State private var statusMessage: String?
+    @State private var settingsViewModel = SiteSettingsViewModel()
     @FocusState private var focusedTarget: FocusTarget?
 
     var body: some View {
@@ -531,7 +503,7 @@ private struct TVSettingsView: View {
                     HStack(spacing: 14) {
                         TextField(
                             "",
-                            text: $mirror,
+                            text: $settingsViewModel.mirror,
                             prompt: Text(ConstantsApi.defaultHost).foregroundStyle(.white.opacity(0.5))
                         )
                         .textInputAutocapitalization(.never)
@@ -564,7 +536,7 @@ private struct TVSettingsView: View {
                         .font(.callout)
                         .foregroundStyle(.white.opacity(0.64))
 
-                    if let statusMessage {
+                    if let statusMessage = settingsViewModel.statusMessage {
                         Text(statusMessage)
                             .font(.callout.weight(.medium))
                             .foregroundStyle(.white.opacity(0.82))
@@ -596,34 +568,11 @@ private struct TVSettingsView: View {
     }
 
     private func saveMirror() {
-        guard let normalizedHost = ConstantsApi.normalizedHost(from: mirror) else {
-            statusMessage = "Введите корректный домен зеркала"
-            return
-        }
-
-        let previousHost = ConstantsApi.host
-        ConstantsApi.setHost(normalizedHost)
-        mirror = normalizedHost
-
-        if previousHost != normalizedHost {
-            statusMessage = "Зеркало сохранено"
-            onMirrorChanged()
-        } else {
-            statusMessage = "Это зеркало уже используется"
-        }
+        settingsViewModel.saveMirror(onChange: onMirrorChanged)
     }
 
     private func resetMirror() {
-        let previousHost = ConstantsApi.host
-        ConstantsApi.resetHost()
-        mirror = ConstantsApi.defaultHost
-
-        if previousHost != ConstantsApi.defaultHost {
-            statusMessage = "Зеркало сброшено"
-            onMirrorChanged()
-        } else {
-            statusMessage = "Используется зеркало по умолчанию"
-        }
+        settingsViewModel.resetMirror(onChange: onMirrorChanged)
     }
 }
 #endif
