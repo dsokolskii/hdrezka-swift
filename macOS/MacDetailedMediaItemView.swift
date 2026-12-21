@@ -55,6 +55,7 @@ struct MacDetailedMediaItemView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 heroRow
+                factsPanel
                 descriptionContent
 
                 relatedTitlesSection
@@ -71,49 +72,14 @@ struct MacDetailedMediaItemView: View {
     // MARK: - Main content row
 
     private var heroRow: some View {
-        HStack(alignment: .top, spacing: 28) {
-            leftColumn
-
-            VStack(alignment: .leading, spacing: 18) {
-                titleHeader
-                factsPanel
-            }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var leftColumn: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            posterView
+        MediaHero(
+            coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
+            eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
+            title: viewModel.displayTitle,
+            subtitle: viewModel.displaySubtitle
+        ) {
             heroControlsPanel
         }
-        .frame(width: 220, alignment: .topLeading)
-    }
-
-    private var posterView: some View {
-        let posterShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
-        return Group {
-            if let coverUrl = viewModel.coverUrl {
-                CacheAsyncImage(
-                    url: coverUrl,
-                    targetSize: CGSize(width: 440, height: 660),
-                    session: RezkaURLSession.shared,
-                    requestHeaders: ApiConstants.imageHeaders
-                ) { phase in
-                    phase.view
-                }
-            } else {
-                ZStack {
-                    posterShape.fill(.quaternary)
-                    Image(systemName: "play.rectangle.fill")
-                        .font(.system(size: 40, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.36))
-                }
-            }
-        }
-        .frame(width: 220, height: 330)
-        .clipShape(posterShape)
     }
 
     private var heroControlsPanel: some View {
@@ -199,28 +165,6 @@ struct MacDetailedMediaItemView: View {
         }
         .menuStyle(.button)
         .appButton()
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var titleHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(viewModel.media.isSeries ? "Сериал" : "Фильм")
-                .font(.caption.weight(.bold))
-                .tracking(1.4)
-                .foregroundStyle(.secondary)
-
-            Text(viewModel.displayTitle)
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-
-            if viewModel.displaySubtitle.isEmpty == false {
-                Text(viewModel.displaySubtitle)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

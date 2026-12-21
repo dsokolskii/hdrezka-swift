@@ -43,12 +43,28 @@ struct MediaContentView: View {
     private func catalogPage(showSubcategoryRail: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
+                if let featuredMedia {
+                    MediaHero(
+                        coverURL: featuredMedia.coverURL,
+                        eyebrow: featuredMedia.isSeries ? "Сериал" : "Фильм",
+                        title: featuredMedia.title,
+                        subtitle: featuredSubtitle
+                    ) {
+                        NavigationLink(value: DetailRoute(media: featuredMedia)) {
+                            Label("Подробнее", systemImage: "play.fill")
+                        }
+                        .appButton(.primary, size: .large)
+                        .focused($focusedTarget, equals: .media(featuredMedia.id))
+                        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                    }
+                }
+
                 if showSubcategoryRail {
                     subcategoryRail
                 }
 
                 MediaGrid(
-                    medias: viewModel.newMedias,
+                    medias: viewModel.newMedias.filter { $0.id != featuredMedia?.id },
                     columns: columns,
                     spacing: AppTheme.gridSpacing,
                     loadMore: loadMoreTask
@@ -163,6 +179,18 @@ struct MediaContentView: View {
         index.isMultiple(of: columns.count)
     }
 
+    private var featuredMedia: Media? {
+        viewModel.newMedias.first(where: { $0.category != .loadMore && $0.coverURL != nil })
+            ?? viewModel.newMedias.first(where: { $0.category != .loadMore })
+    }
+
+    private var featuredSubtitle: String {
+        [viewModel.selectedFilter?.name, featuredMedia?.descriptionShort]
+            .compactMap { $0 }
+            .filter { $0.isEmpty == false }
+            .joined(separator: " · ")
+    }
+
     private var isBlockingOverlayPresented: Bool {
         viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
@@ -175,6 +203,7 @@ struct MediaHomeShelfDescriptor {
 
 struct MediaHomeShelfItem: Identifiable {
     let media: Media
+    let progress: Double?
     let autoResumePlaybackPosition: Double?
     /// Идентификатор тайтла в истории просмотра. Не-nil только для подборки
     /// «Продолжить просмотр» — используется для удаления из подборки.
@@ -303,7 +332,7 @@ final class MediaHomeViewModel {
         MediaHomeShelf(
             descriptor: descriptor,
             items: Array(medias.prefix(12)).map {
-                MediaHomeShelfItem(media: $0, autoResumePlaybackPosition: nil, mediaId: nil)
+                MediaHomeShelfItem(media: $0, progress: nil, autoResumePlaybackPosition: nil, mediaId: nil)
             }
         )
     }
@@ -324,6 +353,7 @@ final class MediaHomeViewModel {
                         category: item.isSeries ? .series : .films,
                         quality: .unknown
                     ),
+                    progress: min(max(item.progress, 0), 1),
                     autoResumePlaybackPosition: item.playbackPosition,
                     mediaId: item.mediaId
                 )
@@ -405,8 +435,14 @@ struct MediaHomeView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: homeShelfSpacing) {
+                    if let featuredShelf, let featuredItem {
+                        featuredShelfHero(shelf: featuredShelf, item: featuredItem)
+                    }
+
                     ForEach(viewModel.shelves) { shelf in
-                        shelfSection(shelf)
+                        if shelf.id != featuredShelf?.id || shelf.items.contains(where: { $0.id != featuredItem?.id }) {
+                            shelfSection(shelf)
+                        }
                     }
                 }
                 .padding(.top, homeTopPadding)
@@ -467,6 +503,56 @@ struct MediaHomeView: View {
         #endif
     }
 
+    private var featuredShelf: MediaHomeShelf? {
+        viewModel.shelves.first(where: { $0.items.isEmpty == false })
+    }
+
+    private var featuredItem: MediaHomeShelfItem? {
+        featuredShelf?.items.first(where: { $0.media.coverURL != nil })
+            ?? featuredShelf?.items.first
+    }
+
+    private func featuredShelfHero(shelf: MediaHomeShelf, item: MediaHomeShelfItem) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MediaHero(
+                coverURL: item.media.coverURL,
+                eyebrow: item.progress == nil ? shelf.descriptor.title : "Продолжить просмотр",
+                title: item.media.title,
+                subtitle: item.media.descriptionShort
+            ) {
+                VStack(alignment: .leading, spacing: 12) {
+                    #if os(macOS)
+                    NavigationLink(value: item.media) {
+                        Label(item.progress == nil ? "Подробнее" : "Продолжить", systemImage: "play.fill")
+                    }
+                    .appButton(.primary, size: .large)
+                    .simultaneousGesture(TapGesture().onEnded {
+                        pendingResumePositions[item.media.id] = item.autoResumePlaybackPosition
+                    })
+                    #else
+                    NavigationLink(value: DetailRoute(
+                        media: item.media,
+                        autoResumePlaybackPosition: item.autoResumePlaybackPosition
+                    )) {
+                        Label(item.progress == nil ? "Подробнее" : "Продолжить", systemImage: "play.fill")
+                    }
+                    .appButton(.primary, size: .large)
+                    .focused($focusedTarget, equals: .media(item.media.id))
+                    .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                    #endif
+
+                    if let progress = item.progress {
+                        ProgressView(value: progress)
+                            .tint(.white)
+                            .frame(maxWidth: 340)
+                            .accessibilityLabel("Просмотрено \(Int(progress * 100)) процентов")
+                    }
+                }
+            }
+            .padding(.horizontal, AppTheme.pagePadding)
+        }
+    }
+
     private func shelfSection(_ shelf: MediaHomeShelf) -> some View {
         VStack(alignment: .leading, spacing: shelfHeaderSpacing) {
             HStack(spacing: 16) {
@@ -477,22 +563,26 @@ struct MediaHomeView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(shelf.descriptor.title)
-                        .font(.system(size: shelfTitleSize, weight: .bold, design: .rounded))
+                        .font(.system(size: shelfTitleSize, weight: .bold))
                         .foregroundStyle(.white)
+                        .lineLimit(1)
                 }
             }
             .padding(.horizontal, AppTheme.pagePadding)
 
             ScrollView(.horizontal) {
                 LazyHStack(spacing: AppTheme.gridSpacing) {
-                    ForEach(Array(shelf.items.enumerated()), id: \.element.id) { index, item in
+                    let shelfItems = shelf.id == featuredShelf?.id
+                        ? shelf.items.filter { $0.id != featuredItem?.id }
+                        : shelf.items
+                    ForEach(Array(shelfItems.enumerated()), id: \.element.id) { index, item in
                         let media = item.media
                         let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
 
                         Group {
                             #if os(macOS)
                             NavigationLink(value: media) {
-                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked, progress: item.progress)
                             }
                             .buttonStyle(.borderless)
                             .simultaneousGesture(TapGesture().onEnded {
@@ -503,14 +593,14 @@ struct MediaHomeView: View {
                                 media: media,
                                 autoResumePlaybackPosition: item.autoResumePlaybackPosition
                             )) {
-                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked, progress: item.progress)
                             }
                             .buttonStyle(.borderless)
                             #endif
                         }
                         .frame(
-                            width: MediaItemViewView.coverSize.width,
-                            height: MediaItemViewView.coverSize.height
+                            width: item.progress == nil ? MediaItemViewView.coverSize.width : shelfCardSize.width,
+                            height: item.progress == nil ? MediaItemViewView.coverSize.height : shelfCardSize.height
                         )
                         .focused($focusedTarget, equals: .media(media.id))
                         .onMoveLeftToProfileMenu(index == 0, perform: onMoveLeftToProfileMenu)
@@ -543,12 +633,30 @@ struct MediaHomeView: View {
         }
     }
 
-    private func shelfItemLabel(media: Media, isBookmarked: Bool) -> some View {
-        MediaItemViewView(media: media, isBookmarked: isBookmarked)
-            .frame(
-                width: MediaItemViewView.coverSize.width,
-                height: MediaItemViewView.coverSize.height
+    @ViewBuilder
+    private func shelfItemLabel(media: Media, isBookmarked: Bool, progress: Double?) -> some View {
+        if let progress {
+            MediaResumeCard(
+                media: media,
+                progress: progress,
+                isBookmarked: isBookmarked
             )
+            .frame(width: shelfCardSize.width, height: shelfCardSize.height)
+        } else {
+            MediaItemViewView(media: media, isBookmarked: isBookmarked)
+                .frame(
+                    width: MediaItemViewView.coverSize.width,
+                    height: MediaItemViewView.coverSize.height
+                )
+        }
+    }
+
+    private var shelfCardSize: CGSize {
+        #if os(macOS)
+        CGSize(width: 336, height: 190)
+        #else
+        CGSize(width: 420, height: 236)
+        #endif
     }
 
     private var shelfHeaderSpacing: CGFloat {

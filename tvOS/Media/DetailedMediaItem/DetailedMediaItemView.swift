@@ -1,9 +1,7 @@
 import SwiftUI
 
 struct DetailedMediaItemView: View {
-    private static let wideCoverSize = CGSize(width: 300, height: 450)
     private static let heroLeadingPanelWidth: CGFloat = 480
-    private static let factsPanelTargetWidth: CGFloat = 1400
     private static let factsPanelPadding: CGFloat = 34
     private static let descriptionCollapsedLineLimit = 5
     private static let playbackStatusIconSize: CGFloat = 24
@@ -91,7 +89,7 @@ struct DetailedMediaItemView: View {
             ScrollViewReader { scrollProxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        heroHeader(contentWidth: availableWidth)
+                        heroHeader
                             .id(DetailScrollAnchor.top)
 
                         mainContent(availableWidth: availableWidth)
@@ -128,60 +126,17 @@ struct DetailedMediaItemView: View {
         )
     }
 
-    @ViewBuilder
-    private func heroHeader(contentWidth: CGFloat) -> some View {
-        heroOverlayContent(availableWidth: contentWidth)
-            .frame(width: contentWidth, alignment: .leading)
-            .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, AppTheme.pagePadding)
-    }
-
-    private func heroOverlayContent(availableWidth: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            heroLeadingPanel
-            Spacer(minLength: factsPanelPosterSpacing)
-            heroFactsPanel(width: factsPanelWidth(for: availableWidth))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var heroLeadingPanel: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            posterView
+    private var heroHeader: some View {
+        MediaHero(
+            coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
+            eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
+            title: viewModel.displayTitle,
+            subtitle: viewModel.displaySubtitle
+        ) {
             heroControlsPanel
         }
-        .frame(
-            width: Self.heroLeadingPanelWidth,
-            alignment: .topLeading
-        )
-        .frame(
-            maxWidth: Self.heroLeadingPanelWidth,
-            alignment: .topLeading
-        )
-    }
-
-    @ViewBuilder
-    private var posterView: some View {
-        if let coverUrl = viewModel.coverUrl {
-            CacheAsyncImage(
-                url: coverUrl,
-                session: RezkaURLSession.shared,
-                requestHeaders: ApiConstants.imageHeaders
-            ) { phase in
-                phase.view
-            }
-            .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
-            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(.quaternary)
-                .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
-                .overlay {
-                    Image(systemName: "play.rectangle.fill")
-                        .font(.system(size: 58, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.36))
-                }
-        }
+        .padding(.horizontal, AppTheme.pagePadding)
+        .padding(.top, AppTheme.pagePadding)
     }
 
     private var heroControlsPanel: some View {
@@ -344,11 +299,7 @@ struct DetailedMediaItemView: View {
         let bodyWidth = AppTheme.pageBodyWidth(for: availableWidth)
 
         return VStack(alignment: .leading, spacing: 24) {
-            SectionHeader(
-                eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
-                title: viewModel.displayTitle,
-                subtitle: viewModel.displaySubtitle
-            )
+            heroFactsPanel(width: bodyWidth)
 
             if viewModel.description.isEmpty == false {
                 ExpandableDescriptionText(
@@ -604,15 +555,6 @@ struct DetailedMediaItemView: View {
 
     private var factsColumnSpacing: CGFloat {
         28
-    }
-
-    private var factsPanelPosterSpacing: CGFloat {
-        72
-    }
-
-    private func factsPanelWidth(for availableWidth: CGFloat) -> CGFloat {
-        let availableAfterLeadingPanel = availableWidth - Self.heroLeadingPanelWidth - factsPanelPosterSpacing
-        return max(0, min(Self.factsPanelTargetWidth, availableAfterLeadingPanel))
     }
 
     private func factsPanelContentWidth(for panelWidth: CGFloat) -> CGFloat {

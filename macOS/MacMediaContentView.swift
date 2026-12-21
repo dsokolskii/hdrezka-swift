@@ -19,7 +19,19 @@ struct MacMediaContentView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    pageHeader
+                    if let featuredMedia {
+                        MediaHero(
+                            coverURL: featuredMedia.coverURL,
+                            eyebrow: pageTitle,
+                            title: featuredMedia.title,
+                            subtitle: featuredMedia.descriptionShort
+                        ) {
+                            NavigationLink(value: featuredMedia) {
+                                Label("Подробнее", systemImage: "play.fill")
+                            }
+                            .appButton(.primary, size: .large)
+                        }
+                    }
 
                     subcategoryRail
 
@@ -54,18 +66,9 @@ struct MacMediaContentView: View {
         }
     }
 
-    private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(pageTitle)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-
-            if let filterName = viewModel.selectedFilter?.name {
-                Text(filterName)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var featuredMedia: Media? {
+        viewModel.newMedias.first(where: { $0.category != .loadMore && $0.coverURL != nil })
+            ?? viewModel.newMedias.first(where: { $0.category != .loadMore })
     }
 
     private var columns: [GridItem] {
@@ -82,7 +85,7 @@ struct MacMediaContentView: View {
     }
 
     private var mediaItems: [Media] {
-        viewModel.newMedias
+        viewModel.newMedias.filter { $0.id != featuredMedia?.id }
     }
 
     private var subcategoryRail: some View {

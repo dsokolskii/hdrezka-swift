@@ -3,7 +3,7 @@ import SwiftUI
 struct MediaItemViewView: View {
     static var coverSize: CGSize {
         #if os(macOS)
-        CGSize(width: 126, height: 189)
+        CGSize(width: 150, height: 225)
         #else
         CGSize(width: 260, height: 390)
         #endif
@@ -18,61 +18,54 @@ struct MediaItemViewView: View {
     
     var body: some View {
         ZStack {
-            ZStack {
-                Rectangle()
-                    .fill(.quaternary)
+            MediaArtwork(url: media.coverURL, size: Self.coverSize, layout: .poster)
 
-                if let url = media.coverURL {
-                    CacheAsyncImage(
-                        url: url,
-                        targetSize: Self.coverSize,
-                        session: RezkaURLSession.shared,
-                        requestHeaders: ApiConstants.imageHeaders
-                    ) { $0.view }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.15), .black.opacity(0.82)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
 
-                LinearGradient(
-                    colors: [.black.opacity(0.06), .clear, .black.opacity(0.9)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                VStack(alignment: .leading) {
-                    HStack {
-                        if media.isSeries, let seriesInfo = media.seriesInfo {
-                            Text(seriesInfo)
-                                .font(.system(size: badgeFontSize, weight: .bold))
-                                .lineLimit(1)
-                                .padding(.horizontal, badgePaddingHorizontal)
-                                .padding(.vertical, badgePaddingVertical)
-                                .foregroundStyle(.white)
-                                .background(.black.opacity(0.3), in: Capsule())
-                        }
-
-                        Spacer()
+            VStack(alignment: .leading, spacing: contentSpacing) {
+                HStack {
+                    if media.isSeries, let seriesInfo = media.seriesInfo, seriesInfo.isEmpty == false {
+                        Text(seriesInfo)
+                            .font(.system(size: badgeFontSize, weight: .semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, badgePaddingHorizontal)
+                            .padding(.vertical, badgePaddingVertical)
+                            .background(.ultraThinMaterial, in: Capsule())
                     }
 
                     Spacer()
 
-                    VStack(alignment: .leading, spacing: contentSpacing) {
-                        Text(media.title)
-                            .font(.system(size: titleFontSize, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .lineLimit(4)
-                            .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
-
-                        if media.descriptionShort.isEmpty == false {
-                            Text(media.descriptionShort)
-                                .font(.system(size: subtitleFontSize, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.78))
-                                .lineLimit(2)
-                        }
+                    if isBookmarked {
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: badgeFontSize, weight: .semibold))
+                            .padding(badgePaddingHorizontal)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .accessibilityLabel("В закладках")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(contentPadding)
+
+                Spacer()
+
+                VStack(alignment: .leading, spacing: contentSpacing) {
+                    Text(media.title)
+                        .font(.system(size: titleFontSize, weight: .bold))
+                        .lineLimit(3)
+
+                    if media.descriptionShort.isEmpty == false {
+                        Text(media.descriptionShort)
+                            .font(.system(size: subtitleFontSize))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .foregroundStyle(.white)
+            .padding(contentPadding)
         }
         .clipShape(cardShape)
         #if os(tvOS)
@@ -90,7 +83,7 @@ struct MediaItemViewView: View {
 
     private var subtitleFontSize: CGFloat {
         #if os(macOS)
-        9
+        11
         #else
         13
         #endif
@@ -98,7 +91,7 @@ struct MediaItemViewView: View {
 
     private var badgeFontSize: CGFloat {
         #if os(macOS)
-        8
+        10
         #else
         13
         #endif
@@ -114,7 +107,7 @@ struct MediaItemViewView: View {
 
     private var badgePaddingVertical: CGFloat {
         #if os(macOS)
-        3
+        5
         #else
         6
         #endif
@@ -122,7 +115,7 @@ struct MediaItemViewView: View {
 
     private var contentSpacing: CGFloat {
         #if os(macOS)
-        4
+        6
         #else
         8
         #endif
@@ -130,7 +123,7 @@ struct MediaItemViewView: View {
 
     private var contentPadding: CGFloat {
         #if os(macOS)
-        8
+        10
         #else
         16
         #endif

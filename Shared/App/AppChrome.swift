@@ -1,13 +1,12 @@
 import SwiftUI
 
 enum AppTheme {
-    static let backgroundTop = Color(red: 0.12, green: 0.13, blue: 0.16)
-    static let backgroundBottom = Color(red: 0.015, green: 0.017, blue: 0.022)
+    static let backgroundBottom = Color(red: 0.018, green: 0.02, blue: 0.026)
     static let accent = Color(red: 0.02, green: 0.45, blue: 1.0)
 
     static var pagePadding: CGFloat {
         #if os(macOS)
-        28
+        32
         #else
         72
         #endif
@@ -23,44 +22,24 @@ enum AppTheme {
 
     static var gridSpacing: CGFloat {
         #if os(macOS)
-        16
+        22
         #else
-        42
+        34
         #endif
     }
 
     static var cardCorner: CGFloat {
         #if os(macOS)
-        12
+        16
         #else
-        28
+        26
         #endif
     }
 }
 
 struct ScreenBackground: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [AppTheme.backgroundTop, AppTheme.backgroundBottom],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [AppTheme.accent.opacity(0.34), .clear],
-                center: .topTrailing,
-                startRadius: 40,
-                endRadius: 620
-            )
-
-            RadialGradient(
-                colors: [Color(red: 0.86, green: 0.18, blue: 0.06).opacity(0.22), .clear],
-                center: .bottomLeading,
-                startRadius: 60,
-                endRadius: 560
-            )
-        }
+        AppTheme.backgroundBottom
         .ignoresSafeArea()
     }
 }
@@ -78,13 +57,13 @@ struct SectionHeader: View {
                 .foregroundStyle(.secondary)
 
             Text(title)
-                .font(.system(size: titleSize, weight: .bold, design: .rounded))
+                .font(.system(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(2)
 
             if let subtitle, subtitle.isEmpty == false {
                 Text(subtitle)
-                    .font(.callout.weight(.medium))
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -94,9 +73,9 @@ struct SectionHeader: View {
 
     private var titleSize: CGFloat {
         #if os(macOS)
-        38
+        36
         #else
-        54
+        52
         #endif
     }
 }
