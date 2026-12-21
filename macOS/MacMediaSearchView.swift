@@ -97,11 +97,7 @@ struct MacMediaSearchView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.35), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 12)
     }
 
     private var searchField: some View {
@@ -128,11 +124,7 @@ struct MacMediaSearchView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.5), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 12)
     }
 
     @StateObject private var bookmarkViewModel = MediaBookmarksViewModel.shared

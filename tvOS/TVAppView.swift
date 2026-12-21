@@ -248,8 +248,7 @@ struct PlatformAppView: View {
                 height: Self.profileMenuAvatarSlotSize
             )
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .appButton(shape: .circle)
         .frame(width: Self.profileMenuAvatarSlotSize, height: Self.profileMenuAvatarSlotSize)
         .disabled(isBlockingOverlayPresented)
         .focused($focusedProfileMenuItem, equals: .profileButton)
@@ -306,7 +305,7 @@ struct PlatformAppView: View {
         }
         .padding(Self.profileMenuPadding)
         .frame(width: 360, alignment: .topLeading)
-        .glassEffect(in: .rect(cornerRadius: 30))
+        .appSurface(cornerRadius: 30)
     }
 
     private func profileMenuItem(
@@ -320,8 +319,7 @@ struct PlatformAppView: View {
             Label(title, systemImage: systemImage)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.roundedRectangle(radius: 24))
+        .appButton(shape: .roundedRectangle(radius: 24))
         .disabled(isEnabled == false)
         .focused($focusedProfileMenuItem, equals: focusTarget)
     }
@@ -454,7 +452,7 @@ private struct TVAuthorizationView: View {
                         .font(.system(size: 56, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(24)
-                        .glassEffect(in: .rect(cornerRadius: 28))
+                        .appSurface(cornerRadius: 28)
 
                     Text(ConstantsApi.host)
                         .font(.system(size: 44, weight: .bold, design: .rounded))
@@ -503,12 +501,11 @@ private struct TVAuthorizationView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
+                    .appButton(.primary)
                     .disabled(authorizationViewModel.isLoading)
                 }
                 .padding(24)
-                .glassEffect(in: .rect(cornerRadius: 28))
+                .appSurface(cornerRadius: 28)
                 .frame(maxWidth: 420)
             }
             .padding(24)
@@ -573,8 +570,7 @@ private struct TVSettingsView: View {
                             Label("Сохранить", systemImage: "checkmark")
                                 .frame(minWidth: 190)
                         }
-                        .buttonStyle(.glassProminent)
-                        .buttonBorderShape(.capsule)
+                        .appButton(.primary)
                         .focused($focusedTarget, equals: .save)
 
                         Button {
@@ -583,8 +579,7 @@ private struct TVSettingsView: View {
                             Label("Сбросить", systemImage: "arrow.counterclockwise")
                                 .frame(minWidth: 170)
                         }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
+                        .appButton()
                         .focused($focusedTarget, equals: .reset)
                     }
 
@@ -599,7 +594,7 @@ private struct TVSettingsView: View {
                     }
                 }
                 .padding(28)
-                .glassEffect(in: .rect(cornerRadius: 28))
+                .appSurface(cornerRadius: 28)
 
                 Button(role: .destructive) {
                     authorizationViewModel.logout()
@@ -608,9 +603,7 @@ private struct TVSettingsView: View {
                     Label("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right")
                         .frame(minWidth: 280)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
+                .appButton(size: .large)
                 .focused($focusedTarget, equals: .logout)
                 .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
             }

@@ -106,9 +106,7 @@ struct MediaContentView: View {
                 Label(viewModel.selectedFilter?.name ?? viewModel.filters.first?.name ?? "Сортировка", systemImage: "arrow.up.arrow.down.circle")
                     .frame(alignment: .leading)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
+            .appButton(size: .small)
             .focused($focusedTarget, equals: .filter)
             .onMoveCommand { direction in
                 if direction == .up || direction == .left {
@@ -142,9 +140,7 @@ struct MediaContentView: View {
                 Label(viewModel.selectedGenre?.name ?? "Все", systemImage: "line.3.horizontal.decrease.circle")
                     .frame(alignment: .leading)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
+            .appButton(size: .small)
             .focused($focusedTarget, equals: .genre)
             .onMoveCommand { direction in
                 if direction == .up || (direction == .left && viewModel.filters.isEmpty) {

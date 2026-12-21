@@ -3,15 +3,6 @@ import SwiftUI
 enum AppTheme {
     static let backgroundTop = Color(red: 0.12, green: 0.13, blue: 0.16)
     static let backgroundBottom = Color(red: 0.015, green: 0.017, blue: 0.022)
-    static let panel = Color.white.opacity(0.075)
-    static let panelStrong = Color.white.opacity(0.12)
-    static let pill = Color.white.opacity(0.11)
-    static let pillActive = Color.white.opacity(0.88)
-    static let buttonSecondary = Color(red: 0.22, green: 0.23, blue: 0.25)
-    static let buttonSecondaryActive = Color.white.opacity(0.9)
-    static let hairline = Color.white.opacity(0.16)
-    static let hairlineStrong = Color.white.opacity(0.28)
-    static let mutedText = Color.white.opacity(0.68)
     static let accent = Color(red: 0.02, green: 0.45, blue: 1.0)
 
     static var pagePadding: CGFloat {
@@ -117,7 +108,7 @@ struct LoadingPanel: View {
             .tint(.white)
             .padding(.horizontal, 28)
             .padding(.vertical, 22)
-            .glassEffect(in: .rect(cornerRadius: 22))
+            .appSurface(cornerRadius: 22)
     }
 }
 
@@ -131,13 +122,18 @@ struct AppPanel<Content: View>: View {
     var body: some View {
         content
             .padding(34)
-            .glassEffect(in: .rect(cornerRadius: 30))
+            .appSurface(cornerRadius: 30)
     }
 }
 
 extension View {
     func screenBackground() -> some View {
         background(ScreenBackground())
+    }
+
+    /// Фон контентных панелей: системный материал, без стекла и обводок.
+    func appSurface(cornerRadius: CGFloat) -> some View {
+        background(.regularMaterial, in: .rect(cornerRadius: cornerRadius))
     }
 }
 

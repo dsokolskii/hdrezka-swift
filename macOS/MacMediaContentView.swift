@@ -125,8 +125,8 @@ struct MacMediaContentView: View {
                 )
                 .frame(alignment: .leading)
             }
-            .menuStyle(.borderlessButton)
-            .controlSize(.large)
+            .menuStyle(.button)
+            .appButton(size: .large)
         }
     }
 
@@ -163,8 +163,8 @@ struct MacMediaContentView: View {
                 Label(viewModel.selectedGenre?.name ?? "Все", systemImage: "line.3.horizontal.decrease.circle")
                     .frame(alignment: .leading)
             }
-            .menuStyle(.borderlessButton)
-            .controlSize(.large)
+            .menuStyle(.button)
+            .appButton(size: .large)
         }
     }
 

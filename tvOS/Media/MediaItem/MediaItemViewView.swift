@@ -11,7 +11,6 @@ struct MediaItemViewView: View {
 
     let media: Media
     let isBookmarked: Bool
-    @Environment(\.isFocused) private var isFocused
 
     private var cardShape: RoundedRectangle {
         RoundedRectangle(cornerRadius: AppTheme.cardCorner, style: .continuous)
@@ -21,7 +20,7 @@ struct MediaItemViewView: View {
         ZStack {
             ZStack {
                 Rectangle()
-                    .fill(AppTheme.panel)
+                    .fill(.quaternary)
 
                 if let url = media.coverURL {
                     CacheAsyncImage(
@@ -31,14 +30,6 @@ struct MediaItemViewView: View {
                         requestHeaders: ApiConstants.imageHeaders
                     ) { $0.view }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-
-                if isFocused {
-                    LinearGradient(
-                        colors: [.white.opacity(0.08), .clear, .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
                 }
 
                 LinearGradient(
@@ -82,16 +73,11 @@ struct MediaItemViewView: View {
                 }
                 .padding(contentPadding)
             }
-
-            cardShape
-                .strokeBorder(
-                    isFocused ? .white.opacity(0.92) : AppTheme.hairline.opacity(0.5),
-                    lineWidth: isFocused ? 2.5 : 1
-                )
         }
         .clipShape(cardShape)
-        .shadow(color: .black.opacity(isFocused ? 0.28 : 0), radius: isFocused ? 12 : 0, y: isFocused ? 8 : 0)
-        .scaleEffect(isFocused ? 1.035 : 1)
+        #if os(tvOS)
+        .hoverEffect(.highlight)
+        #endif
     }
 
     private var titleFontSize: CGFloat {

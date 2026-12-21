@@ -23,7 +23,7 @@ struct RetryView: View {
                     Button(action: retryAction) {
                         Text("Try again")
                     }
-                    .buttonStyle(.glassProminent)
+                    .appButton(.primary)
                     .focused($isRetryButtonFocused)
                 }
             }

@@ -85,7 +85,7 @@ struct MacDownloadsView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(AppTheme.pill, in: Capsule())
+                    .background(.quaternary, in: Capsule())
 
                 Spacer(minLength: 16)
 
@@ -95,8 +95,7 @@ struct MacDownloadsView: View {
                     } label: {
                         Label("Очистить список", systemImage: "trash")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .appButton(size: .small)
                     .help("Удалить завершённые, отменённые и неудачные загрузки из списка")
                 }
             }
@@ -134,11 +133,7 @@ struct MacDownloadsView: View {
         }
         .padding(36)
         .frame(maxWidth: .infinity, minHeight: 230)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.5), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 18)
     }
 
     private var activeDownloads: [MacMediaDownloadItem] {
@@ -179,11 +174,7 @@ private struct MacDownloadRow: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.5), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 16)
     }
 
     private var statusIcon: some View {
@@ -212,7 +203,7 @@ private struct MacDownloadRow: View {
                         .font(.caption2.monospacedDigit().weight(.bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(AppTheme.pill, in: Capsule())
+                        .background(.quaternary, in: Capsule())
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -236,16 +227,14 @@ private struct MacDownloadRow: View {
             Button(role: .destructive, action: onCancel) {
                 Label("Отменить", systemImage: "xmark.circle")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .appButton(size: .small)
             .help("Отменить загрузку")
 
         case .completed:
             Button(action: onReveal) {
                 Label("Показать в Finder", systemImage: "folder")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .appButton(size: .small)
 
         case .failed, .cancelled:
             EmptyView()

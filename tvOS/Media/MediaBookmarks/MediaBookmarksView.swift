@@ -179,9 +179,7 @@ struct MediaBookmarksView: View {
                         .font(.callout.weight(.semibold))
                         .accessibilityLabel("Новая папка")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
+                .appButton(size: .small)
                 .fixedSize(horizontal: true, vertical: false)
                 .focused($focusedTarget, equals: .createFolder)
                 .onMoveCommand { direction in
@@ -206,9 +204,7 @@ struct MediaBookmarksView: View {
         } label: {
             folderLabel(title: title, count: count, folderID: folderID)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .controlSize(.small)
+        .appButton(size: .small)
     }
 
     private func folderLabel(title: String, count: Int, folderID: String?) -> some View {
@@ -233,18 +229,13 @@ struct MediaBookmarksView: View {
                         bookmarkViewModel: viewModel,
                         onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
                     )
-                    .buttonStyle(.borderless)
                     .focused($focusedTarget, equals: .media(media.id))
                     .onMoveLeftToProfileMenu(index.isMultiple(of: focusColumnCount), perform: onMoveLeftToProfileMenu)
                 }
             }
 
             if viewModel.isLoadingBookmarks {
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.white)
-                    .padding(22)
-                    .glassEffect(in: .rect(cornerRadius: 22))
+                LoadingPanel()
             }
         }
         .frame(maxWidth: .infinity, minHeight: MediaItemViewView.coverSize.height, alignment: .center)

@@ -214,15 +214,10 @@ struct DetailedMediaItemView: View {
             }
             .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
             .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 32, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 1)
-            }
         } else {
             RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(.clear)
+                .fill(.quaternary)
                 .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
-                .glassEffect(in: .rect(cornerRadius: 32))
                 .overlay {
                     Image(systemName: "play.rectangle.fill")
                         .font(.system(size: 58, weight: .semibold))
@@ -247,15 +242,7 @@ struct DetailedMediaItemView: View {
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(bookmarkViewModel.isBookmarked(for: viewModel.media) ? .yellow : .white)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.small)
-                .overlay {
-                    if bookmarkViewModel.isBookmarked(for: viewModel.media) {
-                        Circle()
-                            .strokeBorder(.yellow.opacity(0.72), lineWidth: 2)
-                    }
-                }
+                .appButton(size: .small, shape: .circle)
                 .focused($focusedHeroControl, equals: .bookmark)
                 .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
                 .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating)
@@ -269,10 +256,7 @@ struct DetailedMediaItemView: View {
                 } label: {
                     playButtonLabel
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .controlSize(.small)
-                .tint(playButtonTint)
+                .appButton(.primary, size: .small, shape: .circle)
                 .focused($focusedHeroControl, equals: .play)
                 .disabled(viewModel.isPreparingPlayback)
                 
@@ -282,10 +266,7 @@ struct DetailedMediaItemView: View {
                     } label: {
                         continuePlaybackLabel
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(continuePlaybackTint)
+                    .appButton(size: .small)
                     .focused($focusedHeroControl, equals: .resume)
                     .disabled(viewModel.isPreparingPlayback)
                 }
@@ -297,9 +278,7 @@ struct DetailedMediaItemView: View {
                 } label: {
                     Label(title, systemImage: "quote.bubble")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
+                .appButton(size: .small)
                 .focused($focusedHeroControl, equals: .translation)
                 .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
                 .alert("Озвучка", isPresented: $isTranslationMenuPresented) {
@@ -318,9 +297,7 @@ struct DetailedMediaItemView: View {
                     } label: {
                         Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                    .appButton(size: .small)
                     .focused($focusedHeroControl, equals: .season)
                     .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
                     .alert("Сезоны", isPresented: $isSeasonsMenuPresented) {
@@ -344,9 +321,7 @@ struct DetailedMediaItemView: View {
                     } label: {
                         Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                    .appButton(size: .small)
                     .focused($focusedHeroControl, equals: .episode)
                     .alert("Эпизоды", isPresented: $isEpisodesMenuPresented) {
                         episodesMenu
@@ -369,9 +344,7 @@ struct DetailedMediaItemView: View {
                 } label: {
                     Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
+                .appButton(size: .small)
                 .focused($focusedHeroControl, equals: .quality)
                 .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
                 .alert("Качество", isPresented: $isQualityMenuPresented) {
@@ -388,14 +361,6 @@ struct DetailedMediaItemView: View {
 
     private var playButtonLabel: some View {
         playbackStatusIcon(isLoading: preparingPlaybackAction == .play)
-    }
-
-    private var playButtonTint: Color {
-        if focusedHeroControl == .play, preparingPlaybackAction == .play {
-            return .black
-        }
-
-        return .blue
     }
 
     private func playbackStatusIcon(isLoading: Bool) -> some View {
@@ -491,33 +456,22 @@ struct DetailedMediaItemView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.roundedRectangle(radius: 18))
+            .appButton(shape: .roundedRectangle(radius: 18))
             .focused($focusedDetailSectionTarget, equals: .relatedTitle(item.id))
             .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
         }
     }
 
+    /// Текущий тайтл никуда не ведёт, но остаётся кнопкой, чтобы получать фокус как соседние строки.
     private func relatedTitleStaticRow(_ item: RelatedMediaTitle) -> some View {
-        let isFocused = focusedDetailSectionTarget == .relatedTitle(item.id)
-
-        return relatedTitleRowContent(item, isCurrent: true)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isFocused ? Color.white.opacity(0.14) : AppTheme.panel)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(
-                        isFocused ? Color.white.opacity(0.34) : AppTheme.hairline,
-                        lineWidth: isFocused ? 1.5 : 1
-                    )
-            }
-            .focusable()
-            .focused($focusedDetailSectionTarget, equals: .relatedTitle(item.id))
-            .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+        Button {} label: {
+            relatedTitleRowContent(item, isCurrent: true)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+        }
+        .appButton(shape: .roundedRectangle(radius: 18))
+        .focused($focusedDetailSectionTarget, equals: .relatedTitle(item.id))
+        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
     }
 
     private func relatedTitleRowContent(_ item: RelatedMediaTitle, isCurrent: Bool) -> some View {
@@ -564,7 +518,6 @@ struct DetailedMediaItemView: View {
                     ForEach(Array(viewModel.episodeSchedule.prefix(8).enumerated()), id: \.element.id) { index, item in
                         if index > 0 {
                             Divider()
-                                .overlay(AppTheme.hairline)
                         }
                         episodeScheduleRow(item)
                     }
@@ -577,7 +530,6 @@ struct DetailedMediaItemView: View {
     }
 
     private func episodeScheduleRow(_ item: EpisodeReleaseScheduleItem) -> some View {
-        let isFocused = focusedDetailSectionTarget == .scheduleRow(item.id)
         let metadata = episodeMetadata(for: item.episode)
 
         return HStack(alignment: .center, spacing: 24) {
@@ -630,18 +582,11 @@ struct DetailedMediaItemView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(isFocused ? Color.white.opacity(0.14) : .clear)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(
-                    isFocused ? Color.white.opacity(0.28) : .clear,
-                    lineWidth: 1.5
-                )
-        }
+        #if os(tvOS)
+        .contentShape(.hoverEffect, .rect(cornerRadius: 20))
         .focusable()
+        .hoverEffect(.highlight)
+        #endif
         .focused($focusedDetailSectionTarget, equals: .scheduleRow(item.id))
         .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
     }
@@ -941,14 +886,6 @@ struct DetailedMediaItemView: View {
         }
     }
 
-    private var continuePlaybackTint: Color {
-        if focusedHeroControl == .resume, preparingPlaybackAction == .resume {
-            return .black
-        }
-
-        return .blue
-    }
-    
     private func refreshTask() {
         Task {
             await viewModel.loadDetailedMedia()
@@ -1020,7 +957,7 @@ private struct ExpandableDescriptionText: View {
         } label: {
             accordionContent
         }
-        .buttonStyle(.glass)
+        .appButton(shape: .roundedRectangle(radius: Self.cornerRadius))
         .focused($isDescriptionFocused)
         .frame(width: width, alignment: .leading)
         .overlay(alignment: .topLeading) {
@@ -1186,11 +1123,7 @@ struct PlaybackPlayerView: View {
         }
         .overlay {
             if isSwitching {
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.white)
-                    .padding(20)
-                    .glassEffect(in: .rect(cornerRadius: 12))
+                LoadingPanel()
             }
         }
         .onDisappear {

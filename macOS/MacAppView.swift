@@ -47,7 +47,6 @@ struct PlatformAppView: View {
             sidebar
 
             Divider()
-                .overlay(AppTheme.hairline.opacity(0.4))
 
             NavigationStack(path: $navigationCoordinator.path) {
                 ZStack {
@@ -324,13 +323,11 @@ private struct MacAuthorizationView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppTheme.accent)
-                    .controlSize(.large)
+                    .appButton(.primary, size: .large)
                     .disabled(authorizationViewModel.isLoading)
                 }
                 .padding(24)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .appSurface(cornerRadius: 22)
                 .frame(maxWidth: 420)
             }
             .padding(32)
@@ -392,23 +389,14 @@ private struct MacSettingsView: View {
 
                 TextField(ConstantsApi.defaultHost, text: $mirror)
                     .autocorrectionDisabled()
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(AppTheme.hairline.opacity(0.6), lineWidth: 1)
-                    }
+                    .textFieldStyle(.roundedBorder)
 
                 HStack(spacing: 10) {
                     Button("Сохранить", action: saveMirror)
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppTheme.accent)
+                        .appButton(.primary)
 
                     Button("Сбросить", action: resetMirror)
-                        .buttonStyle(.bordered)
+                        .appButton()
 
                     Spacer(minLength: 0)
                 }
@@ -449,7 +437,7 @@ private struct MacSettingsView: View {
                 } label: {
                     Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
                 }
-                .buttonStyle(.bordered)
+                .appButton()
             }
         }
     }
@@ -497,11 +485,7 @@ private struct SettingsPanel<Content: View>: View {
         content
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(AppTheme.hairline.opacity(0.45), lineWidth: 1)
-            }
+            .appSurface(cornerRadius: 14)
     }
 }
 

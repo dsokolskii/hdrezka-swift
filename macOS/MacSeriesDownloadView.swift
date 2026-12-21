@@ -12,7 +12,6 @@ struct MacSeriesDownloadView: View {
             header
 
             Divider()
-                .overlay(AppTheme.hairline.opacity(0.45))
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
@@ -98,11 +97,7 @@ struct MacSeriesDownloadView: View {
             .scrollIndicators(.automatic)
         }
         .padding(16)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.45), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 14)
     }
 
     private func episodeButton(_ episode: Episode, season: MacSeriesDownloadSeason) -> some View {
@@ -137,13 +132,8 @@ struct MacSeriesDownloadView: View {
             }
             .padding(12)
             .frame(width: 132, height: 92, alignment: .topLeading)
-            .background(episodeBackground(state), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(episodeBorder(state), lineWidth: 1)
-            }
         }
-        .buttonStyle(.plain)
+        .appButton(shape: .roundedRectangle(radius: 10))
         .disabled(state?.isActive == true)
         .help(episodeHelp(state))
     }
@@ -207,32 +197,6 @@ struct MacSeriesDownloadView: View {
             Text("Скачать")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private func episodeBackground(_ state: MacMediaDownloadState?) -> Color {
-        switch state {
-        case .completed:
-            .green.opacity(0.12)
-        case .failed:
-            .red.opacity(0.1)
-        case .downloading, .preparing, .queued:
-            .blue.opacity(0.11)
-        case .cancelled, nil:
-            .white.opacity(0.055)
-        }
-    }
-
-    private func episodeBorder(_ state: MacMediaDownloadState?) -> Color {
-        switch state {
-        case .completed:
-            .green.opacity(0.45)
-        case .failed:
-            .red.opacity(0.45)
-        case .downloading, .preparing, .queued:
-            .blue.opacity(0.42)
-        case .cancelled, nil:
-            AppTheme.hairline.opacity(0.4)
         }
     }
 

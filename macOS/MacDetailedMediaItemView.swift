@@ -128,12 +128,8 @@ struct MacDetailedMediaItemView: View {
                     Text("Назад")
                         .font(.system(size: 13, weight: .semibold))
                 }
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 4)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .appButton(size: .small)
 
             Spacer(minLength: 0)
         }
@@ -179,7 +175,7 @@ struct MacDetailedMediaItemView: View {
                 }
             } else {
                 ZStack {
-                    posterShape.fill(AppTheme.panel)
+                    posterShape.fill(.quaternary)
                     Image(systemName: "play.rectangle.fill")
                         .font(.system(size: 40, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.36))
@@ -188,10 +184,6 @@ struct MacDetailedMediaItemView: View {
         }
         .frame(width: 220, height: 330)
         .clipShape(posterShape)
-        .overlay {
-            posterShape
-                .strokeBorder(.white.opacity(0.12), lineWidth: 1)
-        }
     }
 
     private var heroControlsPanel: some View {
@@ -225,6 +217,7 @@ struct MacDetailedMediaItemView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+                .appButton(.primary)
                 .disabled(viewModel.isPreparingPlayback)
                 .overlay {
                     if preparingPlaybackAction == .play {
@@ -279,8 +272,7 @@ struct MacDetailedMediaItemView: View {
             }
         }
         .menuStyle(.button)
-        .buttonStyle(.bordered)
-        .controlSize(.regular)
+        .appButton()
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -506,11 +498,7 @@ struct MacDetailedMediaItemView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(AppTheme.hairline.opacity(0.4), lineWidth: 1)
-            }
+            .appSurface(cornerRadius: 12)
         }
     }
 
@@ -539,15 +527,14 @@ struct MacDetailedMediaItemView: View {
             relatedTitleContent(item, isCurrent: true)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .appSurface(cornerRadius: 10)
         } else {
             NavigationLink(value: item.media(fallbackCategory: viewModel.media.category, isSeries: viewModel.media.isSeries)) {
                 relatedTitleContent(item, isCurrent: false)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
             }
-            .buttonStyle(.plain)
-            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .appButton(shape: .roundedRectangle(radius: 10))
         }
     }
 
@@ -599,17 +586,12 @@ struct MacDetailedMediaItemView: View {
                     ForEach(Array(viewModel.episodeSchedule.prefix(8).enumerated()), id: \.element.id) { index, item in
                         if index > 0 {
                             Divider()
-                                .overlay(AppTheme.hairline.opacity(0.5))
                         }
                         episodeScheduleRow(item)
                     }
                 }
                 .padding(14)
-                .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AppTheme.hairline.opacity(0.4), lineWidth: 1)
-                }
+                .appSurface(cornerRadius: 12)
             }
         }
     }
@@ -969,18 +951,13 @@ private struct ExpandableText: View {
                             .font(.system(size: 9, weight: .bold))
                     }
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .appButton(size: .small)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(AppTheme.hairline.opacity(0.4), lineWidth: 1)
-        }
+        .appSurface(cornerRadius: 12)
     }
 
     private var canToggle: Bool {
