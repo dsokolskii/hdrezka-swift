@@ -47,8 +47,6 @@ struct PlatformAppView: View {
     @State private var isBookmarksPresented = false
     @State private var isSettingsPresented = false
     @State private var navigationRootID = UUID()
-    @State private var contentFocusRequest = 0
-    @State private var settingsFocusRequest = 0
     @FocusState private var focusedProfileMenuItem: ProfileMenuFocusTarget?
 
     init(viewModel: ContentViewModel) {
@@ -92,7 +90,7 @@ struct PlatformAppView: View {
         .toolbar {
             if authorizationViewModel.isAuthenticated {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Logout", role: .destructive) {
+                    Button("Выйти", role: .destructive) {
                         authorizationViewModel.logout()
                     }
                 }
@@ -107,8 +105,7 @@ struct PlatformAppView: View {
                     TabView(selection: $selectedTab) {
                         MediaHomeView(
                             viewModel: container.makeMediaHomeViewModel(),
-                            onMoveLeftToProfileMenu: focusProfileMenuButton,
-                            focusRequest: contentFocusRequest
+                            onMoveLeftToProfileMenu: focusProfileMenuButton
                         )
                         .tag(HomeTab.home)
                         .tabItem {
@@ -122,8 +119,7 @@ struct PlatformAppView: View {
                                     filters: category.filters,
                                     genres: category.genres
                                 ),
-                                onMoveLeftToProfileMenu: focusProfileMenuButton,
-                                focusRequest: contentFocusRequest
+                                onMoveLeftToProfileMenu: focusProfileMenuButton
                             )
                             .tag(HomeTab.category(category.type))
                             .tabItem {
@@ -156,7 +152,6 @@ struct PlatformAppView: View {
                 .navigationDestination(isPresented: $isSettingsPresented) {
                     TVSettingsView(
                         onMoveLeftToProfileMenu: focusProfileMenuButton,
-                        focusRequest: settingsFocusRequest,
                         onMirrorChanged: handleMirrorChanged
                     )
                 }
@@ -187,15 +182,6 @@ struct PlatformAppView: View {
         }
     }
 
-    private func requestContentFocus() {
-        if isSettingsPresented {
-            settingsFocusRequest &+= 1
-            return
-        }
-
-        contentFocusRequest &+= 1
-    }
-
     private var tabCategories: [CategoryList] {
         viewModel.categories.filter { $0.type != .search }
     }
@@ -208,7 +194,7 @@ struct PlatformAppView: View {
         case .fetchingNextPage:
             EmptyView()
         case .success(let navigation) where navigation.categories.isEmpty:
-            EmptyPlaceholderView(text: "no categories", image: nil)
+            EmptyPlaceholderView(text: "Нет категорий", image: nil)
         case .failure(let error):
             RetryView(text: error.localizedDescription, retryAction: refreshTask)
         default:
@@ -252,14 +238,6 @@ struct PlatformAppView: View {
         .frame(width: Self.profileMenuAvatarSlotSize, height: Self.profileMenuAvatarSlotSize)
         .disabled(isBlockingOverlayPresented)
         .focused($focusedProfileMenuItem, equals: .profileButton)
-        .onMoveCommand { direction in
-            // Пользователь нажал вправо/вниз, находясь на аватаре. По умолчанию
-            // фокус-движок tvOS в таких случаях часто промахивается и «улетает далеко
-            // вниз». Перехватываем и явно ставим фокус на верхний элемент контента
-            // активной вкладки (фильтр → жанр → первый постер).
-            guard direction == .right || direction == .down else { return }
-            requestContentFocus()
-        }
     }
 
     private var profileMenuOverlay: some View {
@@ -534,7 +512,6 @@ private struct TVSettingsView: View {
     @Environment(AuthorizationViewModel.self) private var authorizationViewModel
 
     let onMoveLeftToProfileMenu: () -> Void
-    let focusRequest: Int
     let onMirrorChanged: () -> Void
 
     @State private var mirror = ConstantsApi.host
@@ -615,9 +592,7 @@ private struct TVSettingsView: View {
         .onExitCommand {
             dismiss()
         }
-        .onChange(of: focusRequest) { _, _ in
-            focusedTarget = .mirror
-        }
+        
     }
 
     private func saveMirror() {

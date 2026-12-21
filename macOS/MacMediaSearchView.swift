@@ -16,8 +16,6 @@ struct MacMediaSearchView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     pageHeader
 
-                    searchField
-
                     if normalizedSearchText.isEmpty {
                         searchHint
                     }
@@ -47,6 +45,7 @@ struct MacMediaSearchView: View {
             .scrollIndicators(.hidden)
             .screenBackground()
             .allowsHitTesting(isBlockingOverlayPresented == false)
+            .searchable(text: $text, prompt: Text("Поиск по всему каталогу"))
             .onChange(of: text) { _, newValue in
                 searchTask?.cancel()
                 searchTask = Task {
@@ -97,33 +96,6 @@ struct MacMediaSearchView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appSurface(cornerRadius: 12)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            TextField("Поиск по всему каталогу", text: $text)
-                .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .autocorrectionDisabled()
-
-            if text.isEmpty == false {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
         .appSurface(cornerRadius: 12)
     }
 

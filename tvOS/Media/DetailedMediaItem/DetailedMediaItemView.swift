@@ -45,19 +45,14 @@ struct DetailedMediaItemView: View {
         case scheduleRow(String)
     }
 
-    private let selectionIcon = "🟢"
-
     @StateObject private var viewModel: DetailedMediaItemViewModel
-    
+
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
-    
-    @State private var isTranslationMenuPresented = false
-    @State private var isBookmarkFolderMenuPresented = false
-    @State private var isSeasonsMenuPresented = false
-    @State private var skipSeasonsMenuPresented = false
-    @State private var isEpisodesMenuPresented = false
-    @State private var skipEpisodesMenuPresented = false
-    @State private var isQualityMenuPresented = false
+
+    /// После long press на сезоне/эпизоде Menu заменяется на статичный лейбл
+    /// до отпускания, чтобы tap не открыл меню поверх уже выбранного значения.
+    @State private var suppressSeasonMenu = false
+    @State private var suppressEpisodeMenu = false
     @State private var isPlayerPresented = false
     @State private var playerStartTime: Double = 0
     @State private var didAttemptAutoPlayback = false
@@ -81,12 +76,16 @@ struct DetailedMediaItemView: View {
     }
     
     var body: some View {
-        ZStack {
+            ZStack {
             ScreenBackground()
 
             detailView
                 .task {
                     refreshTask()
+                    if bookmarkViewModel.folders.isEmpty {
+                        await bookmarkViewModel.load()
+                    }
+                    await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
                 }
         }
         .overlay(overlayView)
@@ -101,7 +100,7 @@ struct DetailedMediaItemView: View {
                 }
             )
         ) {
-            Button("OK", role: .cancel) {
+            Button("Хорошо", role: .cancel) {
                 bookmarkViewModel.clearActionError()
             }
         } message: {
@@ -118,7 +117,7 @@ struct DetailedMediaItemView: View {
                 }
             )
         ) {
-            Button("OK", role: .cancel) {
+            Button("Хорошо", role: .cancel) {
                 viewModel.clearPlaybackError()
             }
         } message: {
@@ -229,14 +228,8 @@ struct DetailedMediaItemView: View {
     private var heroControlsPanel: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
-                Button {
-                    Task {
-                        if bookmarkViewModel.folders.isEmpty {
-                            await bookmarkViewModel.load()
-                        }
-                        await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
-                        isBookmarkFolderMenuPresented = true
-                    }
+                Menu {
+                    bookmarkFolderMenu
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
                         .symbolRenderingMode(.hierarchical)
@@ -245,12 +238,8 @@ struct DetailedMediaItemView: View {
                 .appButton(size: .small, shape: .circle)
                 .focused($focusedHeroControl, equals: .bookmark)
                 .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating)
-                .alert("Папка закладок", isPresented: $isBookmarkFolderMenuPresented) {
-                    bookmarkFolderMenu
-                    cancelButton
-                }
-                
+                .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating || bookmarkViewModel.folders.isEmpty)
+
                 Button {
                     startPlaybackFromBeginning()
                 } label: {
@@ -259,7 +248,7 @@ struct DetailedMediaItemView: View {
                 .appButton(.primary, size: .small, shape: .circle)
                 .focused($focusedHeroControl, equals: .play)
                 .disabled(viewModel.isPreparingPlayback)
-                
+
                 if viewModel.resumePlaybackPosition != nil {
                     Button {
                         continuePlayback()
@@ -271,92 +260,153 @@ struct DetailedMediaItemView: View {
                     .disabled(viewModel.isPreparingPlayback)
                 }
             }
-            
-            if let title = viewModel.currentTranslationTitle {
-                Button {
-                    isTranslationMenuPresented.toggle()
-                } label: {
-                    Label(title, systemImage: "quote.bubble")
-                }
-                .appButton(size: .small)
-                .focused($focusedHeroControl, equals: .translation)
-                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                .alert("Озвучка", isPresented: $isTranslationMenuPresented) {
-                    translationMenu
-                    cancelButton
-                }
+
+            if viewModel.currentTranslationTitle != nil {
+                translationMenu
             }
-            
+
             if let seasons = viewModel.seasonsInCurrentTranslation, seasons.isEmpty == false {
                 HStack(spacing: 12) {
-                    Button {
-                        if skipSeasonsMenuPresented == false {
-                            isSeasonsMenuPresented.toggle()
-                        }
-                        skipSeasonsMenuPresented = false
-                    } label: {
-                        Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
-                    }
-                    .appButton(size: .small)
-                    .focused($focusedHeroControl, equals: .season)
-                    .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                    .alert("Сезоны", isPresented: $isSeasonsMenuPresented) {
-                        seasonsMenu
-                        cancelButton
-                    }
-                    .simultaneousGesture(LongPressGesture().onEnded { _ in
-                        if let nextSeasonId = viewModel.nextSeasonId {
-                            Task {
-                                await selectSeason(id: nextSeasonId)
-                            }
-                            skipSeasonsMenuPresented = true
-                        }
-                    })
-
-                    Button {
-                        if skipEpisodesMenuPresented == false {
-                            isEpisodesMenuPresented.toggle()
-                        }
-                        skipEpisodesMenuPresented = false
-                    } label: {
-                        Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
-                    }
-                    .appButton(size: .small)
-                    .focused($focusedHeroControl, equals: .episode)
-                    .alert("Эпизоды", isPresented: $isEpisodesMenuPresented) {
-                        episodesMenu
-                        cancelButton
-                    }
-                    .simultaneousGesture(LongPressGesture().onEnded { _ in
-                        if let nextEpisode = viewModel.nextEpisodeId {
-                            Task {
-                                await selectEpisode(id: nextEpisode)
-                            }
-                            skipEpisodesMenuPresented = true
-                        }
-                    })
+                    seasonControl
+                    episodeControl
                 }
             }
-            
+
             if viewModel.streams?.qualities != nil {
-                Button {
-                    isQualityMenuPresented.toggle()
-                } label: {
-                    Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
-                }
-                .appButton(size: .small)
-                .focused($focusedHeroControl, equals: .quality)
-                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                .alert("Качество", isPresented: $isQualityMenuPresented) {
-                    qualitiesMenu
-                    cancelButton
-                }
+                qualityMenu
             }
         }
         .frame(
             width: Self.heroLeadingPanelWidth,
             alignment: .leading
         )
+    }
+
+    private var translationMenu: some View {
+        Menu {
+            ForEach(Array(viewModel.translations.enumerated()), id: \.offset) { _, translation in
+                Button {
+                    Task {
+                        await selectTranslation(id: translation.key)
+                    }
+                } label: {
+                    if viewModel.currentTranslationTitle == translation.value {
+                        Label(translation.value, systemImage: "checkmark")
+                    } else {
+                        Text(translation.value)
+                    }
+                }
+            }
+        } label: {
+            Label(viewModel.currentTranslationTitle ?? "-", systemImage: "quote.bubble")
+        }
+        .appButton(size: .small)
+        .focused($focusedHeroControl, equals: .translation)
+        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+    }
+
+    @ViewBuilder
+    private var seasonControl: some View {
+        if suppressSeasonMenu {
+            Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
+                .appButton(size: .small)
+        } else {
+            Menu {
+                if let seasons = viewModel.seasonsInCurrentTranslation {
+                    ForEach(seasons.keys.compactMap({ Int($0) }), id: \.self) { seasonId in
+                        Button {
+                            Task {
+                                await selectSeason(id: seasonId)
+                            }
+                        } label: {
+                            if viewModel.currentSeasonTitle == seasons[seasonId] {
+                                Label(seasons[seasonId] ?? "", systemImage: "checkmark")
+                            } else {
+                                Text(seasons[seasonId] ?? "")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
+            }
+            .appButton(size: .small)
+            .focused($focusedHeroControl, equals: .season)
+            .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                guard let nextSeasonId = viewModel.nextSeasonId else { return }
+                suppressSeasonMenu = true
+                Task {
+                    await selectSeason(id: nextSeasonId)
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    suppressSeasonMenu = false
+                }
+            })
+        }
+    }
+
+    @ViewBuilder
+    private var episodeControl: some View {
+        if suppressEpisodeMenu {
+            Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
+                .appButton(size: .small)
+        } else {
+            Menu {
+                if let episodes = viewModel.episodes {
+                    ForEach(episodes, id: \.id) { episode in
+                        Button {
+                            Task {
+                                await selectEpisode(id: episode.id)
+                            }
+                        } label: {
+                            if viewModel.currentEpisodeTitle == episode.title {
+                                Label(episode.title, systemImage: "checkmark")
+                            } else {
+                                Text(episode.title)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
+            }
+            .appButton(size: .small)
+            .focused($focusedHeroControl, equals: .episode)
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                guard let nextEpisode = viewModel.nextEpisodeId else { return }
+                suppressEpisodeMenu = true
+                Task {
+                    await selectEpisode(id: nextEpisode)
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    suppressEpisodeMenu = false
+                }
+            })
+        }
+    }
+
+    private var qualityMenu: some View {
+        Menu {
+            if let qualities = viewModel.streams?.qualities {
+                ForEach(qualities, id: \.rawValue) { quality in
+                    Button {
+                        Task {
+                            await selectQuality(id: quality)
+                        }
+                    } label: {
+                        if viewModel.historyMedia.quality == quality {
+                            Label(quality.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(quality.rawValue)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
+        }
+        .appButton(size: .small)
+        .focused($focusedHeroControl, equals: .quality)
+        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
     }
 
     private var playButtonLabel: some View {
@@ -763,100 +813,15 @@ struct DetailedMediaItemView: View {
                     }
                 }
             } label: {
-                Text(isSelected ? "\(selectionIcon)  \(folder.name)" : folder.name)
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private var translationMenu: some View {
-        let items = viewModel.translations
-        let currentTitle = viewModel.currentTranslationTitle
-        
-        ForEach(Array(zip(items.values.indices, items)), id: \.0) { _, translation in
-            Button {
-                Task {
-                    await selectTranslation(id: translation.key)
-                }
-            } label: {
-                if currentTitle == translation.value {
-                    Text("\(selectionIcon)  \(translation.value)")
+                if isSelected {
+                    Label(folder.name, systemImage: "checkmark")
                 } else {
-                    Text(translation.value)
+                    Text(folder.name)
                 }
             }
         }
     }
-    
-    @ViewBuilder
-    private var seasonsMenu: some View {
-        if let seasons = viewModel.seasonsInCurrentTranslation {
-            let items = seasons.keys.compactMap({ Int($0) })
-            let currentTitle = viewModel.currentSeasonTitle
-            
-            ForEach(items, id: \.self) { item in
-                let name = seasons[item] ?? ""
-                Button {
-                    Task {
-                        await selectSeason(id: item)
-                    }
-                } label: {
-                    if currentTitle == name {
-                        Text("\(selectionIcon)  \(name)")
-                    } else {
-                        Text(name)
-                    }
-                }
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private var episodesMenu: some View {
-        if let episodes = viewModel.episodes {
-            let items = episodes.map({ $0.id })
-            let currentTitle = viewModel.currentEpisodeTitle
-            
-            ForEach(items, id: \.self) { episodeId in
-                Button {
-                    Task {
-                        await selectEpisode(id: episodeId)
-                    }
-                } label: {
-                    if let episode = episodes.first(where: { $0.id == episodeId }) {
-                        if currentTitle == episode.title {
-                            Text("\(selectionIcon)  \(episode.title)")
-                        } else {
-                            Text(episode.title)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private var qualitiesMenu: some View {
-        if let qualities = viewModel.streams?.qualities {
-            let items = qualities.map { $0.rawValue }
-            let currentTitle = viewModel.historyMedia.quality.rawValue
-            
-            ForEach(items, id: \.self) { quality in
-                Button {
-                    Task {
-                        await selectQuality(id: Media.Quality(rawValue: quality) ?? .unknown)
-                    }
-                } label: {
-                    if currentTitle == quality {
-                        Text("\(selectionIcon)  \(quality)")
-                    } else {
-                        Text(quality)
-                    }
-                }
-            }
-        }
-    }
-    
+
     @ViewBuilder
     private var overlayView: some View {
         switch viewModel.phase {
@@ -869,13 +834,6 @@ struct DetailedMediaItemView: View {
         }
     }
     
-    @ViewBuilder
-    private var cancelButton: some View {
-        Button(role: .cancel) {} label: {
-            Text("Отмена")
-        }.padding()
-    }
-
     @ViewBuilder
     private var continuePlaybackLabel: some View {
         HStack(spacing: 8) {

@@ -13,7 +13,6 @@ struct MediaBookmarksView: View {
     @FocusState private var focusedTarget: FocusTarget?
 
     private let onMoveLeftToProfileMenu: () -> Void
-    private let focusRequest: Int
 
     private var columns: [GridItem] {
         #if os(macOS)
@@ -43,9 +42,8 @@ struct MediaBookmarksView: View {
         #endif
     }
 
-    init(onMoveLeftToProfileMenu: @escaping () -> Void = {}, focusRequest: Int = 0) {
+    init(onMoveLeftToProfileMenu: @escaping () -> Void = {}) {
         self.onMoveLeftToProfileMenu = onMoveLeftToProfileMenu
-        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -95,14 +93,11 @@ struct MediaBookmarksView: View {
                 }
             )
         ) {
-            Button("OK", role: .cancel) {
+            Button("Хорошо", role: .cancel) {
                 viewModel.clearActionError()
             }
         } message: {
             Text(viewModel.actionErrorMessage ?? "Попробуйте еще раз.")
-        }
-        .onChange(of: focusRequest) { _, _ in
-            focusFirstBookmarkControl()
         }
     }
 
@@ -164,11 +159,7 @@ struct MediaBookmarksView: View {
                 ForEach(Array(viewModel.folders.enumerated()), id: \.element.id) { index, folder in
                     folderButton(title: folder.name, count: viewModel.count(in: folder.id), folderID: folder.id)
                         .focused($focusedTarget, equals: .folder(folder.id))
-                        .onMoveCommand { direction in
-                            if direction == .up || (direction == .left && index == 0) {
-                                onMoveLeftToProfileMenu()
-                            }
-                        }
+                        .onMoveLeftToProfileMenu(index == 0, perform: onMoveLeftToProfileMenu)
                 }
 
                 Button {
@@ -182,11 +173,7 @@ struct MediaBookmarksView: View {
                 .appButton(size: .small)
                 .fixedSize(horizontal: true, vertical: false)
                 .focused($focusedTarget, equals: .createFolder)
-                .onMoveCommand { direction in
-                    if direction == .up || (direction == .left && viewModel.folders.isEmpty) {
-                        onMoveLeftToProfileMenu()
-                    }
-                }
+                .onMoveLeftToProfileMenu(viewModel.folders.isEmpty, perform: onMoveLeftToProfileMenu)
             }
             .focusSection()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,20 +293,6 @@ struct MediaBookmarksView: View {
         if let selectedFolderID = viewModel.selectedFolderID {
             await viewModel.load(folderID: selectedFolderID)
         }
-    }
-
-    private func focusFirstBookmarkControl() {
-        if let firstFolder = viewModel.folders.first {
-            focusedTarget = .folder(firstFolder.id)
-            return
-        }
-
-        if selectedMedias.isEmpty == false, let firstMedia = selectedMedias.first {
-            focusedTarget = .media(firstMedia.id)
-            return
-        }
-
-        focusedTarget = .createFolder
     }
 }
 

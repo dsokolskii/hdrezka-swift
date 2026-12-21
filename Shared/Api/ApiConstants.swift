@@ -9,13 +9,13 @@ struct ApiConstants {
     
     enum ResponseError: String, CaseIterable {
         case `default`
-        case empty = "Empty Response"
-        case bad = "Bad Response"
-        case server = "A server error occurred"
-        case mapping = "Can't map response to model"
-        case authorization = "Login required on rezka.fi"
-        case unknownStreamQuality = "Wrong Stream Quality"
-        case emptySearch = "Please enter searched text"
+        case empty = "Пустой ответ"
+        case bad = "Некорректный ответ"
+        case server = "Ошибка сервера"
+        case mapping = "Не удалось обработать ответ"
+        case authorization = "Требуется вход"
+        case unknownStreamQuality = "Неверное качество"
+        case emptySearch = "Введите текст поиска"
         
         var code: Int {
             return 12300 + (self.index ?? .zero)

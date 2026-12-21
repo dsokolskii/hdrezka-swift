@@ -13,9 +13,7 @@ struct MediaContentView: View {
     @StateObject private var bookmarkViewModel = MediaBookmarksViewModel.shared
     @State private var isFilterMenuPresented = false
     @State private var isGenreMenuPresented = false
-    @State private var hasPendingFocusRequest = false
     private let onMoveLeftToProfileMenu: () -> Void
-    private let focusRequest: Int
     @FocusState private var focusedTarget: FocusTarget?
 
     private let columns = Array(
@@ -25,12 +23,10 @@ struct MediaContentView: View {
 
     init(
         viewModel: MediaContentViewModel,
-        onMoveLeftToProfileMenu: @escaping () -> Void = {},
-        focusRequest: Int = 0
+        onMoveLeftToProfileMenu: @escaping () -> Void = {}
     ) {
         _viewModel = State(initialValue: viewModel)
         self.onMoveLeftToProfileMenu = onMoveLeftToProfileMenu
-        self.focusRequest = focusRequest
     }
     
     var body: some View {
@@ -42,16 +38,6 @@ struct MediaContentView: View {
             overlayView
         }
         .onFirstAppear(refreshTask)
-        .onChange(of: focusRequest) { _, _ in
-            hasPendingFocusRequest = true
-            focusEntryControl()
-        }
-        .onChange(of: viewModel.newMedias.count) { _, _ in
-            // Контент мог появиться после запроса фокуса — повторяем попытку,
-            // чтобы фокус встал на верхний элемент, а не «улетал вниз».
-            guard hasPendingFocusRequest else { return }
-            focusEntryControl()
-        }
     }
 
     private func catalogPage(showSubcategoryRail: Bool) -> some View {
@@ -108,11 +94,7 @@ struct MediaContentView: View {
             }
             .appButton(size: .small)
             .focused($focusedTarget, equals: .filter)
-            .onMoveCommand { direction in
-                if direction == .up || direction == .left {
-                    onMoveLeftToProfileMenu()
-                }
-            }
+            .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
             .alert("Сортировка", isPresented: $isFilterMenuPresented) {
                 ForEach(viewModel.filters) { filter in
                     Button {
@@ -142,11 +124,7 @@ struct MediaContentView: View {
             }
             .appButton(size: .small)
             .focused($focusedTarget, equals: .genre)
-            .onMoveCommand { direction in
-                if direction == .up || (direction == .left && viewModel.filters.isEmpty) {
-                    onMoveLeftToProfileMenu()
-                }
-            }
+            .onMoveLeftToProfileMenu(viewModel.filters.isEmpty, perform: onMoveLeftToProfileMenu)
             .alert("Категория", isPresented: $isGenreMenuPresented) {
                 Button {
                     Task {
@@ -177,7 +155,7 @@ struct MediaContentView: View {
         case .fetching:
             progress
         case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "No Medias", image: nil)
+            EmptyPlaceholderView(text: "Ничего не найдено", image: nil)
         case .failure(let error):
             RetryView(text: error.localizedDescription, retryAction: refreshTask)
         default: EmptyView()
@@ -216,29 +194,6 @@ struct MediaContentView: View {
         case .fetchingNextPage:
             false
         }
-    }
-
-    private func focusEntryControl() {
-        if viewModel.filters.isEmpty == false {
-            focusedTarget = .filter
-            hasPendingFocusRequest = false
-            return
-        }
-
-        if viewModel.genres.isEmpty == false {
-            focusedTarget = .genre
-            hasPendingFocusRequest = false
-            return
-        }
-
-        guard let firstMedia = viewModel.newMedias.first(where: { $0.category != .loadMore }) else {
-            // Контент ещё не загружен — оставляем запрос «висящим» и повторим
-            // попытку, когда придут данные (см. onChange(of: viewModel.phase)).
-            return
-        }
-
-        focusedTarget = .media(firstMedia.id)
-        hasPendingFocusRequest = false
     }
 }
 
@@ -464,22 +419,15 @@ struct MediaHomeView: View {
     /// Используется словарь, т.к. value-based навигация передаёт только `Media`.
     @State private var pendingResumePositions: [String: Double] = [:]
 
-    #if os(macOS)
-    @EnvironmentObject private var navigationCoordinator: MacNavigationCoordinator
-    #endif
-
     private let onMoveLeftToProfileMenu: () -> Void
-    private let focusRequest: Int
     @FocusState private var focusedTarget: FocusTarget?
 
     init(
         viewModel: MediaHomeViewModel,
-        onMoveLeftToProfileMenu: @escaping () -> Void = {},
-        focusRequest: Int = 0
+        onMoveLeftToProfileMenu: @escaping () -> Void = {}
     ) {
         _viewModel = State(initialValue: viewModel)
         self.onMoveLeftToProfileMenu = onMoveLeftToProfileMenu
-        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -500,11 +448,6 @@ struct MediaHomeView: View {
             overlayView
         }
         .onFirstAppear(refreshTask)
-        .onChange(of: focusRequest) { _, _ in
-            guard let firstMedia = viewModel.shelves.first?.items.first?.media else { return }
-
-            focusedTarget = .media(firstMedia.id)
-        }
         #if os(macOS)
         .navigationDestination(for: Media.self) { media in
             MacDetailedMediaItemView(
@@ -516,15 +459,25 @@ struct MediaHomeView: View {
                 pendingResumePositions.removeValue(forKey: media.id)
             }
         }
-        #else
+        #endif
         .navigationDestination(item: $detailNavigation) { media in
+            #if os(macOS)
+            MacDetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: media),
+                bookmarkViewModel: bookmarkViewModel,
+                autoResumePlaybackPosition: pendingResumePositions[media.id]
+            )
+            .onDisappear {
+                pendingResumePositions.removeValue(forKey: media.id)
+            }
+            #else
             DetailedMediaItemView(
                 viewModel: DetailedMediaItemViewModel(media: media),
                 bookmarkViewModel: bookmarkViewModel,
                 onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
             )
+            #endif
         }
-        #endif
     }
 
     private var homeShelfSpacing: CGFloat {
@@ -595,10 +548,8 @@ struct MediaHomeView: View {
                                 Button {
                                     #if os(macOS)
                                     pendingResumePositions[media.id] = item.autoResumePlaybackPosition
-                                    navigationCoordinator.push(media)
-                                    #else
-                                    detailNavigation = media
                                     #endif
+                                    detailNavigation = media
                                 } label: {
                                     Label("Перейти", systemImage: "rectangle.on.rectangle")
                                 }

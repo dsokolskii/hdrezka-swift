@@ -17,7 +17,7 @@ struct PlatformAppView: View {
 
     @State private var viewModel: ContentViewModel
     @State private var selectedSidebarDestination: SidebarDestination?
-    @StateObject private var navigationCoordinator = MacNavigationCoordinator()
+    @State private var navigationPath = NavigationPath()
     @StateObject private var playbackCoordinator = MacPlaybackCoordinator()
     @StateObject private var downloadCoordinator = MacMediaDownloadCoordinator()
 
@@ -43,28 +43,27 @@ struct PlatformAppView: View {
     }
 
     private var authorizedContent: some View {
-        HStack(spacing: 0) {
-            sidebar
-
-            Divider()
-
-            NavigationStack(path: $navigationCoordinator.path) {
-                ZStack {
+        NavigationSplitView(
+            sidebar: { sidebar },
+            detail: {
+                NavigationStack(path: $navigationPath) {
                     detailContent
-                    overlayView
+                    .navigationTitle(detailTitle)
+                    .navigationDestination(for: Media.self) { media in
+                        MacDetailedMediaItemView(
+                            viewModel: DetailedMediaItemViewModel(media: media),
+                            bookmarkViewModel: MediaBookmarksViewModel.shared
+                        )
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .screenBackground()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environmentObject(navigationCoordinator)
-            .screenBackground()
-        }
+        )
         .environmentObject(playbackCoordinator)
         .environmentObject(downloadCoordinator)
         .frame(minWidth: 960, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
         .screenBackground()
-        .background(MacWindowConfigurator())
-        .ignoresSafeArea(.container, edges: .top)
         .onFirstAppear {
             syncSidebarSelection()
             refreshTask()
@@ -74,112 +73,51 @@ struct PlatformAppView: View {
         }
     }
 
+    @ViewBuilder
     private var sidebar: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 22) {
-                    sectionHeader("Медиатека")
-
-                    VStack(spacing: 4) {
-                        sidebarButton(.home, title: "Главная", systemImage: "house.fill")
-                        sidebarButton(.search, title: "Поиск", systemImage: "magnifyingglass")
-                        sidebarButton(.bookmarks, title: "Закладки", systemImage: "bookmark.fill")
-                        sidebarButton(.downloads, title: "Загрузки", systemImage: "arrow.down.circle.fill")
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 22) {
-                    sectionHeader("Категории")
-
-                    VStack(spacing: 4) {
-                        ForEach(tabCategories, id: \.type) { category in
-                            sidebarButton(
-                                .category(category.type),
-                                title: category.name,
-                                systemImage: category.type.sidebarSystemImage
-                            )
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 22) {
-                    sectionHeader("Система")
-
-                    VStack(spacing: 4) {
-                        sidebarButton(.settings, title: "Настройки", systemImage: "slider.horizontal.3")
-                    }
-                }
-
-                Spacer(minLength: 0)
+        List(selection: $selectedSidebarDestination) {
+            Section("Медиатека") {
+                sidebarRow(.home, title: "Главная", systemImage: "house.fill")
+                sidebarRow(.search, title: "Поиск", systemImage: "magnifyingglass")
+                sidebarRow(.bookmarks, title: "Закладки", systemImage: "bookmark.fill")
+                sidebarRow(.downloads, title: "Загрузки", systemImage: "arrow.down.circle.fill")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 54)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity)
+
+            Section("Категории") {
+                ForEach(tabCategories, id: \.type) { category in
+                    sidebarRow(
+                        .category(category.type),
+                        title: category.name,
+                        systemImage: category.type.sidebarSystemImage
+                    )
+                }
+            }
+
+            Section("Система") {
+                sidebarRow(.settings, title: "Настройки", systemImage: "slider.horizontal.3")
+            }
         }
-        .scrollIndicators(.hidden)
-        .background(.ultraThinMaterial)
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 280)
         .safeAreaInset(edge: .bottom) {
-            profileFooter
+            ProfileIdentityView(
+                userProfile: viewModel.userProfile,
+                fallbackDisplayName: authorizationViewModel.fallbackProfileName
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(.regularMaterial)
         }
-        .frame(width: 232)
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.caption.weight(.bold))
-            .tracking(1.6)
-            .foregroundStyle(.secondary)
-            .padding(.leading, 12)
-    }
-
-    private func sidebarButton(
+    private func sidebarRow(
         _ destination: SidebarDestination,
         title: String,
         systemImage: String
     ) -> some View {
-        let isSelected = selectedSidebarDestination == destination
-
-        return Button {
-            selectSidebar(destination)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 22)
-                    .foregroundStyle(isSelected ? .white : .secondary)
-
-                Text(title)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? .white : .primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.white.opacity(0.12))
-                } else {
-                    Color.clear
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var profileFooter: some View {
-        ProfileIdentityView(
-            userProfile: viewModel.userProfile,
-            fallbackDisplayName: authorizationViewModel.fallbackProfileName
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial)
+        Label(title, systemImage: systemImage)
+            .tag(destination)
     }
 
     @ViewBuilder
@@ -219,6 +157,18 @@ struct PlatformAppView: View {
         }
     }
 
+    private var detailTitle: String {
+        switch selectedSidebarDestination {
+        case .home: "Главная"
+        case .search: "Поиск"
+        case .bookmarks: "Закладки"
+        case .downloads: "Загрузки"
+        case .settings: "Настройки"
+        case .category(let type): tabCategories.first(where: { $0.type == type })?.name ?? "Каталог"
+        case nil: "Каталог"
+        }
+    }
+
     private var tabCategories: [CategoryList] {
         viewModel.categories.filter { $0.type != .search && $0.type != .general }
     }
@@ -231,7 +181,7 @@ struct PlatformAppView: View {
         case .fetchingNextPage:
             EmptyView()
         case .success(let navigation) where navigation.categories.isEmpty:
-            EmptyPlaceholderView(text: "no categories", image: nil)
+            EmptyPlaceholderView(text: "Нет категорий", image: nil)
         case .failure(let error):
             RetryView(text: error.localizedDescription, retryAction: refreshTask)
         default:
@@ -239,10 +189,8 @@ struct PlatformAppView: View {
         }
     }
 
-    /// Переключение раздела сайдбара: сбрасывает стек навигации, чтобы
-    /// запушенная страница тайтла не «зависала» поверх нового раздела.
     private func selectSidebar(_ destination: SidebarDestination) {
-        navigationCoordinator.path = NavigationPath()
+        navigationPath = NavigationPath()
         selectedSidebarDestination = destination
     }
 
@@ -354,42 +302,11 @@ private struct MacSettingsView: View {
     @State private var statusMessage: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                SectionHeader(
-                    eyebrow: "Система",
-                    title: "Настройки",
-                    subtitle: "Нативная панель для зеркала и быстрой смены аккаунта."
-                )
-
-                mirrorPanel
-                accountPanel
-            }
-            .frame(width: 620, alignment: .leading)
-            .padding(.horizontal, 36)
-            .padding(.top, 34)
-            .padding(.bottom, 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .screenBackground()
-    }
-
-    private var mirrorPanel: some View {
-        SettingsPanel {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Зеркало")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
-
-                    Text("Адрес активного зеркала HDRezka.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-
-                TextField(ConstantsApi.defaultHost, text: $mirror)
+        Form {
+            Section {
+                TextField("Зеркало", text: $mirror, prompt: Text(ConstantsApi.defaultHost))
                     .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
+                    .help("Адрес активного зеркала HDRezka. По умолчанию: \(ConstantsApi.defaultHost)")
 
                 HStack(spacing: 10) {
                     Button("Сохранить", action: saveMirror)
@@ -397,40 +314,19 @@ private struct MacSettingsView: View {
 
                     Button("Сбросить", action: resetMirror)
                         .appButton()
-
-                    Spacer(minLength: 0)
                 }
 
-                HStack(spacing: 8) {
-                    Text("По умолчанию: \(ConstantsApi.defaultHost)")
-
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .fontWeight(.semibold)
-                    }
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            }
-        }
-    }
-
-    private var accountPanel: some View {
-        SettingsPanel {
-            HStack(alignment: .center, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Аккаунт")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
-
-                    Text("Смена профиля и выход из текущей сессии.")
-                        .font(.callout)
+                if let statusMessage {
+                    Text(statusMessage)
                         .foregroundStyle(.secondary)
                 }
+            } header: {
+                Text("Зеркало")
+            } footer: {
+                Text("Адрес активного зеркала HDRezka. По умолчанию: \(ConstantsApi.defaultHost).")
+            }
 
-                Spacer(minLength: 0)
-
+            Section {
                 Button(role: .destructive) {
                     authorizationViewModel.logout()
                     dismiss()
@@ -438,8 +334,18 @@ private struct MacSettingsView: View {
                     Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
                 }
                 .appButton()
+            } header: {
+                Text("Аккаунт")
+            } footer: {
+                Text("Смена профиля и выход из текущей сессии.")
             }
         }
+        .formStyle(.grouped)
+        .frame(maxWidth: 620, alignment: .leading)
+        .padding(.horizontal, 36)
+        .padding(.vertical, 34)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .screenBackground()
     }
 
     private func saveMirror() {
@@ -471,71 +377,6 @@ private struct MacSettingsView: View {
         } else {
             statusMessage = "Используется зеркало по умолчанию"
         }
-    }
-}
-
-private struct SettingsPanel<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .appSurface(cornerRadius: 14)
-    }
-}
-
-private struct MacWindowConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            configure(view.window)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async {
-            configure(nsView.window)
-        }
-    }
-
-    private func configure(_ window: NSWindow?) {
-        guard let window else { return }
-
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.toolbar = nil
-        window.styleMask.insert(.fullSizeContentView)
-        window.isMovableByWindowBackground = true
-    }
-}
-
-/// Координатор навигации: хранит `NavigationPath` и даёт дочерним view
-/// программно пушить/попать стек.
-///
-/// `@Environment(\.dismiss)` на macOS не убирает view, запушенный в
-/// `NavigationStack` при скрытой системной кнопке «Назад», поэтому
-/// страницам тайтла нужен явный доступ к path.
-final class MacNavigationCoordinator: ObservableObject {
-    @Published var path = NavigationPath()
-
-    func push(_ value: some Hashable) {
-        path.append(value)
-    }
-
-    func pop() {
-        if path.isEmpty == false {
-            path.removeLast()
-        }
-    }
-
-    func clear() {
-        path = NavigationPath()
     }
 }
 

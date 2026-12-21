@@ -9,14 +9,12 @@ struct MacDetailedMediaItemView: View {
         case resume
     }
 
-    @EnvironmentObject private var navigationCoordinator: MacNavigationCoordinator
     @EnvironmentObject private var playbackCoordinator: MacPlaybackCoordinator
     @EnvironmentObject private var downloadCoordinator: MacMediaDownloadCoordinator
 
     @StateObject private var viewModel: DetailedMediaItemViewModel
     @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
 
-    @State private var isBookmarkFolderMenuPresented = false
     @State private var playerStartTime: Double = 0
     @State private var didAttemptAutoPlayback = false
     @State private var preparingPlaybackAction: PlaybackStartAction?
@@ -40,7 +38,6 @@ struct MacDetailedMediaItemView: View {
 
             detailScroll
         }
-        .navigationBarBackButtonHidden(true)
         .overlay(overlayView)
         .navigationDestination(for: Media.self) { media in
             MacDetailedMediaItemView(
@@ -59,7 +56,7 @@ struct MacDetailedMediaItemView: View {
                 }
             )
         ) {
-            Button("OK", role: .cancel) {
+            Button("Хорошо", role: .cancel) {
                 bookmarkViewModel.clearActionError()
             }
         } message: {
@@ -76,7 +73,7 @@ struct MacDetailedMediaItemView: View {
                 }
             )
         ) {
-            Button("OK", role: .cancel) {
+            Button("Хорошо", role: .cancel) {
                 viewModel.clearPlaybackError()
             }
         } message: {
@@ -110,32 +107,6 @@ struct MacDetailedMediaItemView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            backButtonBar
-        }
-    }
-
-    // MARK: - Back button
-
-    private var backButtonBar: some View {
-        HStack {
-            Button {
-                navigationCoordinator.pop()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Назад")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-            }
-            .appButton(size: .small)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, AppTheme.pagePadding)
-        .padding(.top, 40)
-        .padding(.bottom, 4)
     }
 
     // MARK: - Main content row
@@ -189,23 +160,19 @@ struct MacDetailedMediaItemView: View {
     private var heroControlsPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Button {
-                    Task {
-                        if bookmarkViewModel.folders.isEmpty {
-                            await bookmarkViewModel.load()
-                        }
-                        await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
-                        isBookmarkFolderMenuPresented = true
-                    }
+                Menu {
+                    bookmarkFolderMenu
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
                         .foregroundStyle(bookmarkViewModel.isBookmarked(for: viewModel.media) ? .yellow : .white)
                         .frame(width: 22)
                 }
-                .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating)
-                .alert("Папка закладок", isPresented: $isBookmarkFolderMenuPresented) {
-                    bookmarkFolderMenu
-                    cancelButton
+                .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating || bookmarkViewModel.folders.isEmpty)
+                .task {
+                    if bookmarkViewModel.folders.isEmpty {
+                        await bookmarkViewModel.load()
+                    }
+                    await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
                 }
 
                 Button {
@@ -798,12 +765,6 @@ struct MacDetailedMediaItemView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var cancelButton: some View {
-        Button(role: .cancel) {} label: {
-            Text("Отмена")
         }
     }
 

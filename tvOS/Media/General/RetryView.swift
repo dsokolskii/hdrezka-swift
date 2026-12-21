@@ -21,7 +21,7 @@ struct RetryView: View {
                         .multilineTextAlignment(.center)
 
                     Button(action: retryAction) {
-                        Text("Try again")
+                        Text("Повторить")
                     }
                     .appButton(.primary)
                     .focused($isRetryButtonFocused)

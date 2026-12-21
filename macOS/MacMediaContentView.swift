@@ -174,7 +174,7 @@ struct MacMediaContentView: View {
         case .fetching:
             LoadingPanel()
         case .success(let medias) where medias.isEmpty:
-            EmptyPlaceholderView(text: "No Medias", image: nil)
+            EmptyPlaceholderView(text: "Ничего не найдено", image: nil)
         case .failure(let error):
             RetryView(text: error.localizedDescription, retryAction: refreshTask)
         default:
