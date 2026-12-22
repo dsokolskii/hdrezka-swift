@@ -1,0 +1,935 @@
+import SwiftUI
+
+struct DetailedMediaItemView: View {
+    private static let descriptionCollapsedLineLimit = 5
+    private static let playbackStatusIconSize: CGFloat = 24
+    private static let playbackLoaderSize: CGFloat = 16
+    private static let playbackLoaderScale: CGFloat = 0.48
+
+    private enum DetailScrollAnchor: Hashable {
+        case top
+        case relatedTitles
+        case episodeSchedule
+    }
+
+    private enum HeroControl: Hashable {
+        case bookmark
+        case translation
+        case season
+        case episode
+        case play
+        case resume
+        case quality
+
+        var keepsHeroPinned: Bool {
+            switch self {
+            case .bookmark, .translation, .season, .episode, .play:
+                true
+            case .resume, .quality:
+                false
+            }
+        }
+    }
+
+    private enum DetailSectionFocusTarget: Hashable {
+        case relatedTitle(String)
+        case scheduleRow(String)
+    }
+
+    @StateObject private var viewModel: DetailedMediaItemViewModel
+
+    @StateObject private var bookmarkViewModel: MediaBookmarksViewModel
+
+    /// После long press на сезоне/эпизоде Menu заменяется на статичный лейбл
+    /// до отпускания, чтобы tap не открыл меню поверх уже выбранного значения.
+    @State private var suppressSeasonMenu = false
+    @State private var suppressEpisodeMenu = false
+    @State private var isPlayerPresented = false
+    @State private var playerStartTime: Double = 0
+    @FocusState private var focusedHeroControl: HeroControl?
+    @FocusState private var focusedDetailSectionTarget: DetailSectionFocusTarget?
+
+    private let autoResumePlaybackPosition: Double?
+    private let onMoveLeftToProfileMenu: () -> Void
+
+    init(
+        viewModel: DetailedMediaItemViewModel,
+        bookmarkViewModel: MediaBookmarksViewModel,
+        autoResumePlaybackPosition: Double? = nil,
+        onMoveLeftToProfileMenu: @escaping () -> Void = {}
+    ) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+        _bookmarkViewModel = StateObject(wrappedValue: bookmarkViewModel)
+        self.autoResumePlaybackPosition = autoResumePlaybackPosition
+        self.onMoveLeftToProfileMenu = onMoveLeftToProfileMenu
+    }
+    
+    var body: some View {
+            ZStack {
+            ScreenBackground()
+
+            detailView
+                .task {
+                    refreshTask()
+                    if bookmarkViewModel.folders.isEmpty {
+                        await bookmarkViewModel.load()
+                    }
+                    await bookmarkViewModel.refreshContainingFolders(for: viewModel.media)
+                }
+        }
+        .detailedMediaItemAlerts(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel, retry: refreshTask)
+    }
+    
+    private var detailView: some View {
+        GeometryReader { proxy in
+            let availableWidth = max(0, proxy.size.width - (AppTheme.pagePadding * 2))
+
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        heroHeader
+                            .id(DetailScrollAnchor.top)
+
+                        mainContent(availableWidth: availableWidth)
+                            .padding(.horizontal, AppTheme.pagePadding)
+                            .padding(.top, 34)
+                            .padding(.bottom, 44)
+
+                        scrollEndAnchor(availableWidth: availableWidth)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .ignoresSafeArea(edges: .top)
+                .onChange(of: focusedHeroControl) { _, focusedControl in
+                    guard focusedControl?.keepsHeroPinned == true else { return }
+                    keepHeroPinned(using: scrollProxy)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .platformPlaybackPresentation(
+            isPresented: $isPlayerPresented,
+            onDismiss: {
+                viewModel.refreshPlaybackState()
+            },
+            content: {
+                PlaybackPlayerView(
+                    viewModel: viewModel,
+                    isPresented: $isPlayerPresented,
+                    playerStartTime: $playerStartTime
+                )
+                .ignoresSafeArea()
+                .transition(.move(edge: .bottom))
+            }
+        )
+    }
+
+    private var heroHeader: some View {
+        MediaHero(
+            coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
+            eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
+            title: viewModel.displayTitle,
+            subtitle: viewModel.displaySubtitle
+        ) {
+            heroControlsPanel
+        }
+    }
+
+    private var heroControlsPanel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 12) {
+                Button {
+                    startPlayback(.play)
+                } label: {
+                    HStack(spacing: 12) {
+                        playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .play)
+                        Text(viewModel.resumePlaybackPosition == nil ? "Смотреть" : "С начала")
+                    }
+                }
+                .appButton(.primary)
+                .focused($focusedHeroControl, equals: .play)
+                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                .disabled(viewModel.isPreparingPlayback)
+
+                Menu {
+                    BookmarkFolderMenuItems(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel)
+                } label: {
+                    Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
+                        .accessibilityLabel("Закладки")
+                }
+                .appButton(shape: .circle)
+                .focused($focusedHeroControl, equals: .bookmark)
+                .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating || bookmarkViewModel.folders.isEmpty)
+
+                if viewModel.resumePlaybackPosition != nil {
+                    Button {
+                        startPlayback(.resume)
+                    } label: {
+                        continuePlaybackLabel
+                    }
+                    .appButton(size: .small)
+                    .focused($focusedHeroControl, equals: .resume)
+                    .disabled(viewModel.isPreparingPlayback)
+                }
+            }
+
+            HStack(spacing: 16) {
+                if viewModel.currentTranslationTitle != nil {
+                    translationMenu
+                        .minimumScaleFactor(0.8)
+                }
+                if viewModel.streams?.qualities != nil {
+                    qualityMenu
+                }
+            }
+
+            if let seasons = viewModel.seasonsInCurrentTranslation, !seasons.isEmpty {
+                HStack(spacing: 12) {
+                    seasonControl
+                    episodeControl
+                }
+            }
+        }
+        .lineLimit(1)
+    }
+
+    private var translationMenu: some View {
+        Menu {
+            TranslationMenuItems(viewModel: viewModel)
+        } label: {
+            Label(viewModel.currentTranslationTitle ?? "-", systemImage: "quote.bubble")
+        }
+        .appButton(size: .small)
+        .focused($focusedHeroControl, equals: .translation)
+        .onMoveLeftToProfileMenu(viewModel.seasonsInCurrentTranslation?.isEmpty != false, perform: onMoveLeftToProfileMenu)
+    }
+
+    @ViewBuilder
+    private var seasonControl: some View {
+        if suppressSeasonMenu {
+            Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
+                .appButton(size: .small)
+        } else {
+            Menu {
+                SeasonMenuItems(viewModel: viewModel)
+            } label: {
+                Label(viewModel.currentSeasonTitle, systemImage: "square.stack.3d.up")
+            }
+            .appButton(size: .small)
+            .focused($focusedHeroControl, equals: .season)
+            .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                guard let nextSeasonId = viewModel.nextSeasonId else { return }
+                suppressSeasonMenu = true
+                Task {
+                    await viewModel.selectSeason(id: nextSeasonId)
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    suppressSeasonMenu = false
+                }
+            })
+        }
+    }
+
+    @ViewBuilder
+    private var episodeControl: some View {
+        if suppressEpisodeMenu {
+            Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
+                .appButton(size: .small)
+        } else {
+            Menu {
+                EpisodeMenuItems(viewModel: viewModel)
+            } label: {
+                Label(viewModel.currentEpisodeTitle, systemImage: "rectangle.stack")
+            }
+            .appButton(size: .small)
+            .focused($focusedHeroControl, equals: .episode)
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                guard let nextEpisode = viewModel.nextEpisodeId else { return }
+                suppressEpisodeMenu = true
+                Task {
+                    await viewModel.selectEpisode(id: nextEpisode)
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    suppressEpisodeMenu = false
+                }
+            })
+        }
+    }
+
+    private var qualityMenu: some View {
+        Menu {
+            QualityMenuItems(viewModel: viewModel)
+        } label: {
+            Label(viewModel.historyMedia.quality.rawValue, systemImage: "slider.horizontal.3")
+        }
+        .appButton(size: .small)
+        .focused($focusedHeroControl, equals: .quality)
+        .onMoveLeftToProfileMenu(viewModel.currentTranslationTitle == nil, perform: onMoveLeftToProfileMenu)
+    }
+
+    private func playbackStatusIcon(isLoading: Bool) -> some View {
+        ZStack {
+            Image(systemName: "play.fill")
+                .opacity(isLoading ? 0 : 1)
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .scaleEffect(Self.playbackLoaderScale)
+                    .frame(
+                        width: Self.playbackLoaderSize,
+                        height: Self.playbackLoaderSize
+                    )
+            }
+        }
+        .frame(
+            width: Self.playbackStatusIconSize,
+            height: Self.playbackStatusIconSize
+        )
+        .clipped()
+    }
+
+    private func mainContent(availableWidth bodyWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            heroFactsPanel(width: bodyWidth)
+
+            if viewModel.description.isEmpty == false {
+                ExpandableDescriptionText(
+                    text: viewModel.description,
+                    width: bodyWidth,
+                    collapsedLineLimit: Self.descriptionCollapsedLineLimit
+                )
+                    .padding(.top, 8)
+            }
+
+            if !viewModel.relatedTitles.isEmpty {
+                relatedTitlesSection(width: bodyWidth)
+                    .id(DetailScrollAnchor.relatedTitles)
+            }
+
+            if !viewModel.episodeSchedule.isEmpty {
+                episodeScheduleSection(width: bodyWidth)
+                    .id(DetailScrollAnchor.episodeSchedule)
+            }
+        }
+        .frame(
+            width: bodyWidth,
+            alignment: .leading
+        )
+    }
+
+    private func relatedTitlesSection(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Связанные тайтлы", systemImage: "rectangle.stack")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(viewModel.relatedTitles) { item in
+                    relatedTitleRow(item)
+                }
+            }
+            .focusSection()
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func relatedTitleRow(_ item: RelatedMediaTitle) -> some View {
+        if item.isCurrent || item.url.isEmpty {
+            relatedTitleStaticRow(item)
+        } else {
+            NavigationLink(value: DetailRoute(
+                media: item.media(
+                    fallbackCategory: viewModel.media.category,
+                    isSeries: viewModel.media.isSeries
+                )
+            )) {
+                relatedTitleRowContent(item, isCurrent: false)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+            }
+            .appButton(shape: .roundedRectangle(radius: 18))
+            .focused($focusedDetailSectionTarget, equals: .relatedTitle(item.id))
+            .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+        }
+    }
+
+    /// Текущий тайтл никуда не ведёт, но остаётся кнопкой, чтобы получать фокус как соседние строки.
+    private func relatedTitleStaticRow(_ item: RelatedMediaTitle) -> some View {
+        Button {} label: {
+            relatedTitleRowContent(item, isCurrent: true)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+        }
+        .appButton(shape: .roundedRectangle(radius: 18))
+        .focused($focusedDetailSectionTarget, equals: .relatedTitle(item.id))
+        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+    }
+
+    private func relatedTitleRowContent(_ item: RelatedMediaTitle, isCurrent: Bool) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: isCurrent ? "play.fill" : "play")
+                .font(.headline.weight(.semibold))
+                .frame(width: 26)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(isCurrent ? Color.white.opacity(0.66) : Color.white)
+                    .lineLimit(2)
+
+                if let year = item.year, year.isEmpty == false {
+                    Text(year)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 18)
+
+            if let rating = item.rating {
+                Text(rating)
+                    .font(.callout.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.green.opacity(0.72), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func episodeScheduleSection(width: CGFloat) -> some View {
+        EpisodeSchedule(episodes: viewModel.episodeSchedule, allowsSeasonSelection: false, row: episodeScheduleRow)
+            .frame(width: width, alignment: .leading)
+    }
+
+    private func episodeScheduleRow(_ item: EpisodeReleaseScheduleItem) -> some View {
+        let metadata = item.episode.detailedEpisodeMetadata
+
+        return HStack(alignment: .center, spacing: 24) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: item.isReleased ? "checkmark.circle.fill" : "calendar")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(item.isReleased ? .green : .secondary)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(metadata.season)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(item.isReleased ? .green : .secondary)
+                        .lineLimit(1)
+
+                    if let episode = metadata.episode {
+                        Text(episode)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(item.isReleased ? .green : .secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(width: 220, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 3) {
+                if item.title.isEmpty == false {
+                    Text(item.title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                }
+
+                if let originalTitle = item.originalTitle, originalTitle.isEmpty == false {
+                    Text(originalTitle)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if item.dateText.isEmpty == false {
+                Text(item.dateText)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(width: 250, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        #if os(tvOS)
+        .contentShape(.hoverEffect, .rect(cornerRadius: 20))
+        .focusable()
+        .hoverEffect(.highlight)
+        #endif
+        .focused($focusedDetailSectionTarget, equals: .scheduleRow(item.id))
+        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+    }
+
+    private func scrollEndAnchor(availableWidth: CGFloat) -> some View {
+        Color.clear
+            .frame(width: availableWidth, height: 64)
+            .padding(.horizontal, AppTheme.pagePadding)
+            .focusable()
+            .focusEffectDisabled()
+    }
+
+    @ViewBuilder
+    private func heroFactsPanel(width: CGFloat) -> some View {
+        if viewModel.info.isEmpty == false {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("О тайтле")
+                    .font(.title2.bold())
+                factsGrid(contentWidth: width)
+            }
+            .frame(width: width, alignment: .leading)
+            .padding(.vertical, 16)
+        }
+    }
+
+    private func factsGrid(contentWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Array(viewModel.info.elements.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .top, spacing: factsColumnSpacing) {
+                    Text(item.key)
+                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.95)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: factsLabelWidth, alignment: .leading)
+                        .layoutPriority(0)
+
+                    Text(item.value)
+                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineSpacing(2)
+                        .minimumScaleFactor(0.9)
+                        .frame(width: factsValueWidth(for: contentWidth), alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                }
+            }
+        }
+    }
+
+    private var factsLabelWidth: CGFloat {
+        210
+    }
+
+    private var factsColumnSpacing: CGFloat {
+        28
+    }
+
+
+    private func factsValueWidth(for contentWidth: CGFloat) -> CGFloat {
+        max(0, contentWidth - factsLabelWidth - factsColumnSpacing)
+    }
+
+    private func keepHeroPinned(using scrollProxy: ScrollViewProxy) {
+        scrollHeroToTop(using: scrollProxy)
+
+        Task { @MainActor in
+            await Task.yield()
+            scrollHeroToTop(using: scrollProxy)
+        }
+    }
+
+    private func scrollHeroToTop(using scrollProxy: ScrollViewProxy) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+
+        withTransaction(transaction) {
+            scrollProxy.scrollTo(DetailScrollAnchor.top, anchor: .top)
+        }
+    }
+
+    
+    @ViewBuilder
+    private var continuePlaybackLabel: some View {
+        HStack(spacing: 8) {
+            playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .resume)
+            Text(viewModel.resumePlaybackCompactTitle)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+        }
+    }
+
+    private func refreshTask() {
+        Task {
+            await viewModel.loadDetailedMedia()
+            if let time = await viewModel.autoResumePlayback(from: autoResumePlaybackPosition) {
+                play(from: time)
+            }
+        }
+    }
+
+    private func startPlayback(_ action: PlaybackStartAction) {
+        Task {
+            if let time = await viewModel.startPlayback(action) {
+                play(from: time)
+            }
+        }
+    }
+
+    private func play(from time: Double) {
+        playerStartTime = time
+        isPlayerPresented = true
+    }
+}
+
+private struct ExpandableDescriptionText: View {
+    let text: String
+    let width: CGFloat
+    let collapsedLineLimit: Int
+
+    @State private var isExpanded = false
+    @State private var fullTextHeight: CGFloat = 0
+    @State private var collapsedTextHeight: CGFloat = 0
+
+    private static let lineSpacing: CGFloat = 4
+
+    var body: some View {
+        accordionContent
+        .frame(width: width, alignment: .leading)
+        .overlay(alignment: .topLeading) {
+            measurementViews
+                .hidden()
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+        .onPreferenceChange(FullDescriptionHeightPreferenceKey.self) { height in
+            fullTextHeight = height
+        }
+        .onPreferenceChange(CollapsedDescriptionHeightPreferenceKey.self) { height in
+            collapsedTextHeight = height
+        }
+    }
+
+    private var accordionContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            descriptionText(lineLimit: currentLineLimit)
+
+            if canToggleExpansion {
+                Button(isExpanded ? "Скрыть" : "Подробнее", action: toggleExpansion)
+                    .appButton(size: .small)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    private var currentLineLimit: Int? {
+        isExpanded ? nil : collapsedLineLimit
+    }
+
+
+    private var canToggleExpansion: Bool {
+        if fullTextHeight > 0, collapsedTextHeight > 0 {
+            return isExpanded || fullTextHeight > collapsedTextHeight + 1
+        }
+
+        return isExpanded || fullTextHeight > collapsedTextHeight + 1 || estimatedDescriptionExceedsLineLimit
+    }
+
+    private var estimatedDescriptionExceedsLineLimit: Bool {
+        guard width > 0 else {
+            return text.count > 320
+        }
+
+        let averageCharacterWidth: CGFloat = 24
+        let estimatedCharactersPerLine = max(Int(width / averageCharacterWidth), 1)
+        let estimatedCollapsedCapacity = estimatedCharactersPerLine * collapsedLineLimit
+        return text.count > min(estimatedCollapsedCapacity, 320)
+    }
+
+    private func toggleExpansion() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isExpanded.toggle()
+        }
+    }
+
+    private func descriptionText(lineLimit: Int?) -> some View {
+        Text(text)
+            .font(.headline.weight(.medium))
+            .foregroundStyle(.white.opacity(0.88))
+            .multilineTextAlignment(.leading)
+            .lineSpacing(Self.lineSpacing)
+            .lineLimit(lineLimit)
+            .frame(width: width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+
+    private var measurementViews: some View {
+        ZStack(alignment: .topLeading) {
+            descriptionText(lineLimit: nil)
+                .background(DescriptionHeightReader(key: FullDescriptionHeightPreferenceKey.self))
+
+            descriptionText(lineLimit: collapsedLineLimit)
+                .background(DescriptionHeightReader(key: CollapsedDescriptionHeightPreferenceKey.self))
+        }
+    }
+}
+
+private struct DescriptionHeightReader<Key: PreferenceKey>: View where Key.Value == CGFloat {
+    let key: Key.Type
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: key, value: proxy.size.height)
+        }
+    }
+}
+
+private struct FullDescriptionHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct CollapsedDescriptionHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+struct PlaybackPlayerView: View {
+    @ObservedObject var viewModel: DetailedMediaItemViewModel
+    @Binding var isPresented: Bool
+    @Binding var playerStartTime: Double
+
+    @State private var isSwitching = false
+    @State private var isSwitchingEpisode = false
+    @State private var currentPosition: Double = 0
+    @State private var currentDuration: Double = 0
+    @State private var didReceiveProgress = false
+
+    var body: some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+
+            PlayerViewController(
+                videoURL: URL(string: viewModel.stream),
+                initialTime: playerStartTime,
+                onProgress: { position, duration in
+                    guard isSwitchingEpisode == false else { return }
+                    didReceiveProgress = true
+                    currentPosition = position
+                    currentDuration = duration
+                    viewModel.persistPlaybackProgress(position: position, duration: duration)
+                },
+                onFinish: {
+                    Task { @MainActor in
+                        await handlePlaybackFinished()
+                    }
+                },
+                onFailure: { message in
+                    viewModel.presentPlaybackError(NSError(
+                        domain: "PlayerViewController",
+                        code: -1,
+                        userInfo: [NSLocalizedDescriptionKey: message]
+                    ))
+                    isPresented = false
+                },
+                transportControls: transportControls
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay {
+            if isSwitching {
+                LoadingPanel()
+            }
+        }
+        .onDisappear {
+            guard didReceiveProgress else { return }
+            viewModel.persistPlaybackProgress(position: currentPosition, duration: currentDuration, force: true)
+        }
+    }
+
+    private var transportControls: PlayerViewController.TransportControls {
+        let selectedTranslationId = viewModel.historyMedia.translation
+        let translations = viewModel.translations.map { key, value in
+            PlayerViewController.TransportControlTranslation(
+                id: key,
+                title: value,
+                isSelected: key == selectedTranslationId
+            )
+        }
+        let selectedQuality = viewModel.historyMedia.quality
+        let qualities = (viewModel.streams?.qualities ?? []).map { quality in
+            PlayerViewController.TransportControlQuality(
+                id: quality.rawValue,
+                title: quality.rawValue,
+                isSelected: quality == selectedQuality
+            )
+        }
+
+        return PlayerViewController.TransportControls(
+            mediaTitle: viewModel.title,
+            mediaSubtitle: viewModel.media.isSeries ? "\(viewModel.currentSeasonTitle) • \(viewModel.currentEpisodeTitle)" : nil,
+            translations: translations,
+            qualities: qualities,
+            canGoToPreviousEpisode: viewModel.media.isSeries && viewModel.previousEpisodeId != nil,
+            canGoToNextEpisode: viewModel.media.isSeries && viewModel.nextPlayableEpisode != nil,
+            onSelectTranslation: { id in
+                Task {
+                    await switchTranslation(id)
+                }
+            },
+            onSelectQuality: { qualityRawValue in
+                Task {
+                    await switchQuality(qualityRawValue)
+                }
+            },
+            onPreviousEpisode: {
+                Task {
+                    await switchEpisode(viewModel.previousEpisodeId)
+                }
+            },
+            onNextEpisode: {
+                Task {
+                    await switchToNextEpisode()
+                }
+            }
+        )
+    }
+
+    @MainActor
+    private func handlePlaybackFinished() async {
+        currentPosition = 0
+        currentDuration = 0
+        viewModel.persistPlaybackProgress(position: 0, duration: 0, didFinish: true)
+
+        guard viewModel.media.isSeries, viewModel.nextPlayableEpisode != nil else {
+            isPresented = false
+            return
+        }
+
+        await switchToNextEpisode()
+    }
+
+    private func switchToNextEpisode() async {
+        guard let nextPlayableEpisode = viewModel.nextPlayableEpisode else { return }
+        await switchEpisode(nextPlayableEpisode.episode, seasonId: nextPlayableEpisode.season)
+    }
+
+    private func switchEpisode(_ id: Int?, seasonId: Int? = nil) async {
+        guard let id else { return }
+        isSwitching = true
+        isSwitchingEpisode = true
+        currentPosition = 0
+        currentDuration = 0
+        didReceiveProgress = false
+        playerStartTime = 0
+        defer {
+            isSwitchingEpisode = false
+            isSwitching = false
+        }
+
+        do {
+            if let seasonId, seasonId != viewModel.historyMedia.season {
+                try await viewModel.setCurrentSeason(id: seasonId)
+            } else {
+                try await viewModel.setCurrentEpisode(id: id)
+            }
+        } catch {
+            viewModel.presentPlaybackError(error)
+        }
+    }
+
+    private func switchTranslation(_ id: Int) async {
+        isSwitching = true
+        defer { isSwitching = false }
+
+        let position = max(0, currentPosition)
+        let duration = max(0, currentDuration)
+        playerStartTime = position
+        viewModel.persistPlaybackProgress(position: position, duration: duration, force: true)
+
+        do {
+            try await viewModel.setCurrentTranslation(id: id, resetPlaybackProgress: false)
+        } catch {
+            viewModel.presentPlaybackError(error)
+        }
+    }
+
+    private func switchQuality(_ qualityRawValue: String) async {
+        guard let quality = Media.Quality(rawValue: qualityRawValue) else { return }
+        guard quality != viewModel.historyMedia.quality else { return }
+
+        isSwitching = true
+        defer { isSwitching = false }
+
+        let position = max(0, currentPosition)
+        let duration = max(0, currentDuration)
+        playerStartTime = position
+        viewModel.persistPlaybackProgress(position: position, duration: duration, force: true)
+        viewModel.setQuality(quality)
+    }
+}
+
+private struct PlatformPlaybackPresentationModifier<PresentedContent: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let onDismiss: () -> Void
+    let presentedContent: () -> PresentedContent
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.sheet(isPresented: $isPresented, onDismiss: onDismiss) {
+            presentedContent()
+        }
+        #else
+        content.fullScreenCover(isPresented: $isPresented, onDismiss: onDismiss) {
+            presentedContent()
+        }
+        #endif
+    }
+}
+
+extension View {
+    func platformPlaybackPresentation<PresentedContent: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> PresentedContent
+    ) -> some View {
+        modifier(
+            PlatformPlaybackPresentationModifier(
+                isPresented: isPresented,
+                onDismiss: onDismiss,
+                presentedContent: content
+            )
+        )
+    }
+}
+
+struct DetailedMediaItemView_Previews: PreviewProvider {
+    static var previews: some View {
+        NavigationView {
+            DetailedMediaItemView(viewModel: DetailedMediaItemViewModel(media: Media.previewData[1]), bookmarkViewModel: MediaBookmarksViewModel.shared)
+        }
+    }
+}
+
+/// Значение для перехода на страницу тайтла: модель экрана создаётся только при открытии.
+struct DetailRoute: Hashable {
+    let media: Media
+    var autoResumePlaybackPosition: Double?
+}
+
+extension View {
+    func detailDestination(onMoveLeftToProfileMenu: @escaping () -> Void = {}) -> some View {
+        navigationDestination(for: DetailRoute.self) { route in
+            DetailedMediaItemView(
+                viewModel: DetailedMediaItemViewModel(media: route.media),
+                bookmarkViewModel: MediaBookmarksViewModel.shared,
+                autoResumePlaybackPosition: route.autoResumePlaybackPosition,
+                onMoveLeftToProfileMenu: onMoveLeftToProfileMenu
+            )
+        }
+    }
+}

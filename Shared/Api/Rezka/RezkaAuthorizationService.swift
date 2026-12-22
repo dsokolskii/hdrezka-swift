@@ -101,9 +101,25 @@ private enum LegacyRezkaCredentialsStore {
     }
 }
 
-private struct RezkaAuthorizationResponse: Decodable {
+struct RezkaAuthorizationResponse: Decodable {
     let success: Bool
     let message: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case success, message
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        success = try values.decode(Bool.self, forKey: .success)
+
+        // Ошибки сайт присылает объектом по полям (`{"email": "..."}`), но бывает и строка.
+        if let fields = try? values.decode([String: String].self, forKey: .message) {
+            message = fields.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n")
+        } else {
+            message = try? values.decode(String.self, forKey: .message)
+        }
+    }
 }
 
 final class RezkaAuthorizationService {
@@ -138,6 +154,7 @@ final class RezkaAuthorizationService {
             cookieStorage.setCookie(restoredCookie)
         }
 
+        syncHostWithAuthCookiesIfNeeded()
         persistCookies()
     }
 
@@ -189,19 +206,17 @@ final class RezkaAuthorizationService {
         request.setValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.setValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
 
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = [
+        request.setFormBody([
             URLQueryItem(name: "login_name", value: email),
             URLQueryItem(name: "login_password", value: password),
             URLQueryItem(name: "login_not_save", value: "0")
-        ]
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        ])
 
-        let (data, response) = try await session.data(for: request)
-
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
-        }
+        let (data, response) = try await RezkaHTTPClient(session: session).data(
+            for: request,
+            domain: .rezkaConstantsApi,
+            acceptedStatusCodes: 200...200
+        )
 
         let headers = response.allHeaderFields.reduce(into: [String: String]()) { partialResult, item in
             guard let key = item.key as? String,
@@ -214,10 +229,6 @@ final class RezkaAuthorizationService {
 
         for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) {
             cookieStorage.setCookie(cookie)
-        }
-
-        guard response.statusCode == 200 else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
         }
 
         let loginResponse = try JSONDecoder().decode(RezkaAuthorizationResponse.self, from: data)
@@ -238,6 +249,7 @@ final class RezkaAuthorizationService {
             throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
         }
 
+        syncHostWithAuthCookiesIfNeeded()
         persistCookies()
     }
 
@@ -245,7 +257,7 @@ final class RezkaAuthorizationService {
         let cookies = cookieStorage.cookies ?? []
 
         return cookies.filter { cookie in
-            let isCurrentHostCookie = cookie.domain.contains(ConstantsApi.host)
+            let isCurrentHostCookie = cookieAppliesToCurrentHost(cookie)
             let isAuthCookie = K.authCookieNames.contains(cookie.name)
 
             if includeSessionCookie {
@@ -254,5 +266,53 @@ final class RezkaAuthorizationService {
 
             return isCurrentHostCookie && isAuthCookie
         }
+    }
+
+    private func syncHostWithAuthCookiesIfNeeded() {
+        guard ConstantsApi.hasCustomHost == false else {
+            return
+        }
+
+        let authCookies = (cookieStorage.cookies ?? [])
+            .filter { K.authCookieNames.contains($0.name) }
+
+        guard authCookies.isEmpty == false else {
+            return
+        }
+
+        if authCookies.contains(where: cookieAppliesToCurrentHost) {
+            return
+        }
+
+        let inferredHosts = authCookies.compactMap { cookie in
+            normalizedCookieHost(from: cookie.domain)
+        }
+
+        guard let inferredHost = inferredHosts.first,
+              inferredHosts.allSatisfy({ $0 == inferredHost }) else {
+            return
+        }
+
+        ConstantsApi.setHost(inferredHost)
+    }
+
+    private func cookieAppliesToCurrentHost(_ cookie: HTTPCookie) -> Bool {
+        cookieDomain(cookie.domain, appliesTo: ConstantsApi.host)
+    }
+
+    private func normalizedCookieHost(from rawDomain: String) -> String? {
+        let trimmedDomain = rawDomain
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+
+        return ConstantsApi.normalizedHost(from: trimmedDomain)
+    }
+
+    private func cookieDomain(_ rawDomain: String, appliesTo host: String) -> Bool {
+        guard let normalizedDomain = normalizedCookieHost(from: rawDomain) else {
+            return false
+        }
+
+        return host == normalizedDomain || host.hasSuffix(".\(normalizedDomain)")
     }
 }

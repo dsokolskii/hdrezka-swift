@@ -2,7 +2,7 @@ import Foundation
 
 struct NavigationRezkaApi {
 
-    private let session = RezkaURLSession.shared
+    private let httpClient = RezkaHTTPClient()
     
     func fetch() async throws -> NavigationPayload {
         try await fetchNavigation(from: generateNavigationUrl())
@@ -11,28 +11,18 @@ struct NavigationRezkaApi {
     private func fetchNavigation(from url: URL) async throws -> NavigationPayload {
         let request = request(for: url)
         
-        let (data, response) = try await session.data(for: request)
-        
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .navigationRezkaApi, error: .bad)
+        let (data, _) = try await httpClient.data(for: request, domain: .navigationRezkaApi)
+        let html = String(decoding: data, as: UTF8.self)
+        guard !html.isEmpty else {
+            throw DataError.generate(for: .navigationRezkaApi, error: .empty)
         }
-        
-        switch response.statusCode {
-        case 200...299:
-            let html = String(decoding: data, as: UTF8.self)
-            guard !html.isEmpty else {
-                throw DataError.generate(for: .navigationRezkaApi, error: .empty)
-            }
 
-            guard !html.isRezkaLoginPage else {
-                throw DataError.generate(for: .navigationRezkaApi, error: .authorization)
-            }
-            
-            let response = try NavigationRezkaApiResponse(from: html)
-            return NavigationPayload(categories: response.categories, userProfile: response.userProfile)
-        default:
-            throw DataError.generate(for: .navigationRezkaApi, error: .server)
+        guard !html.isRezkaLoginPage else {
+            throw DataError.generate(for: .navigationRezkaApi, error: .authorization)
         }
+        
+        let response = try NavigationRezkaApiResponse(from: html)
+        return NavigationPayload(categories: response.categories, userProfile: response.userProfile)
     }
     
     func generateNavigationUrl() -> URL {

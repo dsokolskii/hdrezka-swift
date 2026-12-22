@@ -72,3 +72,29 @@ final class AuthorizationViewModel {
         sessionID = UUID()
     }
 }
+
+/// Состояние формы входа, общее для tvOS и macOS.
+@MainActor
+@Observable
+final class LoginForm {
+    var email = ""
+    var password = ""
+
+    init() {
+        // В полях tvOS нет вставки из буфера, поэтому отладочная сборка
+        // в симуляторе берёт логин и пароль из переменных окружения.
+        #if DEBUG && os(tvOS) && targetEnvironment(simulator)
+        email = ProcessInfo.processInfo.environment["REZKA_EMAIL"] ?? ""
+        password = ProcessInfo.processInfo.environment["REZKA_PASSWORD"] ?? ""
+        #endif
+    }
+
+    func submit(to authorization: AuthorizationViewModel) {
+        Task {
+            await authorization.login(email: email, password: password)
+            if authorization.isAuthenticated {
+                password = ""
+            }
+        }
+    }
+}

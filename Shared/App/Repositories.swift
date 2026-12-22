@@ -26,6 +26,8 @@ protocol NavigationRepository {
 protocol MediaRepository {
     func cachedMediaList(category: Category, filter: SubCategoryList?, genre: SubCategoryList?) async -> [Media]?
     func refreshMediaList(category: Category, filter: SubCategoryList?, genre: SubCategoryList?, page: Int) async throws -> [Media]
+    func cachedSlider(category: Category) async -> [Media]?
+    func refreshSlider(category: Category) async throws -> [Media]
     func cachedSearchResults(for query: String) async -> [Media]?
     func search(query: String, page: Int) async throws -> [Media]
     func fetchDetails(from media: Media, translation: Int?) async throws -> DetailedMedia
@@ -44,10 +46,34 @@ struct LiveNavigationRepository: NavigationRepository {
     }
 
     func refreshNavigation() async throws -> NavigationPayload {
+        let cachedNavigation = await cachedNavigation()
         let navigation = try await api.fetch()
-        await cache.setValue(navigation, forKey: CacheKeys.categoriesList)
+        let resolvedNavigation = navigation.preferred(over: cachedNavigation)
+        await cache.setValue(resolvedNavigation, forKey: CacheKeys.categoriesList)
         try? await cache.saveToDisk()
-        return navigation
+        return resolvedNavigation
+    }
+}
+
+private extension NavigationPayload {
+    var visibleCategoriesCount: Int {
+        categories.filter { $0.type != .search && $0.type != .collections && $0.type != .announce }.count
+    }
+
+    func preferred(over cachedNavigation: NavigationPayload?) -> NavigationPayload {
+        guard let cachedNavigation else {
+            return self
+        }
+
+        guard visibleCategoriesCount <= 1,
+              cachedNavigation.visibleCategoriesCount > visibleCategoriesCount else {
+            return self
+        }
+
+        return NavigationPayload(
+            categories: cachedNavigation.categories,
+            userProfile: userProfile ?? cachedNavigation.userProfile
+        )
     }
 }
 
@@ -67,6 +93,18 @@ struct LiveMediaRepository: MediaRepository {
             await mediaCache.setValue(medias, forKey: CacheKeys.mediaList(category: category, filter: filter, genre: genre))
             try? await mediaCache.saveToDisk()
         }
+        return medias
+    }
+
+    func cachedSlider(category: Category) async -> [Media]? {
+        try? await mediaCache.loadFromDisk()
+        return await mediaCache.value(forKey: CacheKeys.slider(category: category))
+    }
+
+    func refreshSlider(category: Category) async throws -> [Media] {
+        let medias = try await api.fetchNewestSlider(category: category)
+        await mediaCache.setValue(medias, forKey: CacheKeys.slider(category: category))
+        try? await mediaCache.saveToDisk()
         return medias
     }
 
@@ -110,6 +148,10 @@ private enum CacheKeys {
             filter?.uri ?? "default",
             genre?.uri ?? "all"
         ].joined(separator: "_")
+    }
+
+    static func slider(category: Category) -> String {
+        "slider_\(category.rawValue)"
     }
 
     static func search(query: String) -> String {

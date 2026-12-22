@@ -5,9 +5,14 @@ enum ConstantsApi {
     static let defaultHost = "rezka.fi"
     static let domain = "RezkaAPI"
     static let iCloudKey = ""
-    static let appGroupIdentifier = "group.com.dsoft.rezka-player"
+    static let appGroupIdentifier = ""
 
     private static let hostStorageKey = "rezka.api.host"
+
+    static var hasCustomHost: Bool {
+        let storedHost = UserDefaults.standard.string(forKey: hostStorageKey) ?? ""
+        return normalizedHost(from: storedHost)?.isEmpty == false
+    }
 
     static var host: String {
         normalizedHost(from: UserDefaults.standard.string(forKey: hostStorageKey) ?? "") ?? defaultHost
@@ -34,6 +39,14 @@ enum ConstantsApi {
     }
 
     static func secureURLString(from value: String) -> String {
+        let normalized = normalizedURLString(from: value)
+        // static.hdrezka.ac is unreachable from some networks; statichdrezka.ac serves the same files.
+        let imageHostPrefix = "https://static.hdrezka.ac/"
+        guard normalized.hasPrefix(imageHostPrefix) else { return normalized }
+        return "https://statichdrezka.ac/" + normalized.dropFirst(imageHostPrefix.count)
+    }
+
+    private static func normalizedURLString(from value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.isEmpty == false else { return "" }
 
@@ -104,20 +117,7 @@ enum ConstantsApi {
     }
 }
 
-final class RezkaURLSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession,
-                    didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        completeAuthenticationChallenge(challenge, source: "session", completionHandler: completionHandler)
-    }
-
-    func urlSession(_ session: URLSession,
-                    task: URLSessionTask,
-                    didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        completeAuthenticationChallenge(challenge, source: "task", completionHandler: completionHandler)
-    }
-
+final class RezkaURLSessionDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession,
                     task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
@@ -133,33 +133,13 @@ final class RezkaURLSessionDelegate: NSObject, URLSessionDelegate, URLSessionTas
             }
         }
 
+        #if DEBUG
         print("RezkaURLSession redirect \(response.statusCode) \(response.url?.absoluteString ?? "nil") -> \(resolvedRequest.url?.absoluteString ?? "nil")")
+        #endif
         completionHandler(resolvedRequest)
-    }
-
-    private func completeAuthenticationChallenge(_ challenge: URLAuthenticationChallenge,
-                                                 source: String,
-                                                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        let method = challenge.protectionSpace.authenticationMethod
-        let host = challenge.protectionSpace.host
-        print("RezkaURLSession challenge[\(source)] method=\(method) host=\(host)")
-
-        guard method == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
-            return
-        }
-
-        completionHandler(.useCredential, URLCredential(trust: trust))
     }
 }
 
 enum RezkaURLSession {
-    private static let delegate = RezkaURLSessionDelegate()
-
-    static let shared: URLSession = make()
-
-    static func make(configuration: URLSessionConfiguration = .default) -> URLSession {
-        URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-    }
+    static let shared = URLSession(configuration: .default, delegate: RezkaURLSessionDelegate(), delegateQueue: nil)
 }

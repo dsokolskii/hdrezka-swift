@@ -2,7 +2,7 @@ import Foundation
 
 struct MediaRezkaApi {
     
-    private let session = RezkaURLSession.shared
+    private let httpClient = RezkaHTTPClient()
     
     func fetch(from category: Category, subCategory: SubCategoryList?, page: Int = 1) async throws -> [Media] {
         try await fetch(from: category, filter: subCategory, genre: nil, page: page)
@@ -10,6 +10,15 @@ struct MediaRezkaApi {
 
     func fetch(from category: Category, filter: SubCategoryList?, genre: SubCategoryList?, page: Int = 1) async throws -> [Media] {
         try await fetchMedias(from: generateNewMediaURL(from: category, filter: filter, genre: genre, page: page))
+    }
+
+    /// Подборки новинок с главной сайта: POST на AJAX-endpoint
+    /// `/engine/ajax/get_newest_slider_content.php` с formData `id=<catId>`.
+    func fetchNewestSlider(category: Category) async throws -> [Media] {
+        guard let catId = category.sliderCatId else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
+        }
+        return try await fetchMedias(using: sliderRequest(for: catId))
     }
     
     func fetchDetails(from media: Media, translation: Int? = nil) async throws -> DetailedMedia {
@@ -43,113 +52,60 @@ struct MediaRezkaApi {
     
     func stream(mediaId: Int, translationId: Int, season: Int?, episode: Int?) async throws -> StreamMedia {
         let request = streamRequest(mediaId: mediaId, translationId: translationId, season: season, episode: episode)
-        
-        let (data, response) = try await session.data(for: request)
-        
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
+        let (data, _) = try await httpClient.data(for: request, domain: .rezkaConstantsApi, acceptedStatusCodes: 200...499)
+        let dirtyBase64 = String(decoding: data, as: UTF8.self)
+        guard !dirtyBase64.isEmpty else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
         }
-        
-        switch response.statusCode {
-            
-        case (200...299), (400...499):
-            let dirtyBase64 = String(decoding: data, as: UTF8.self)
-            guard !dirtyBase64.isEmpty else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
-            }
-
-            guard !dirtyBase64.isRezkaLoginPage else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
-            }
-            
-            return try StreamRezkaApiResponse(from: dirtyBase64, isJson: true).streams
-        default:
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
+        guard !dirtyBase64.isRezkaLoginPage else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
         }
+        return try StreamRezkaApiResponse(from: dirtyBase64, isJson: true).streams
     }
     
     private func fetchMedias(from url: URL) async throws -> [Media] {
-        let request = request(for: url)
-        
-        let (data, response) = try await session.data(for: request)
-        
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
-        }
-        
-        switch response.statusCode {
-        case 200...299:
-            let html = String(decoding: data, as: UTF8.self)
-            guard !html.isEmpty else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
-            }
+        try await fetchMedias(using: request(for: url))
+    }
 
-            guard !html.isRezkaLoginPage else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
-            }
-            
-            return try MediaRezkaAPIResponse(from: html).medias
-        default:
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
+    private func fetchMedias(using request: URLRequest) async throws -> [Media] {
+        let (data, _) = try await httpClient.data(for: request, domain: .rezkaConstantsApi)
+        let html = String(decoding: data, as: UTF8.self)
+        guard html.isEmpty == false else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
         }
+        guard html.isRezkaLoginPage == false else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
+        }
+        return try MediaRezkaAPIResponse(from: html).medias
     }
     
     private func fetchMedia(from url: URL) async throws -> DetailedMedia {
         let request = request(for: url)
-        
-        let (data, response) = try await session.data(for: request)
-        
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for:. rezkaConstantsApi, error: .bad)
+        let (data, _) = try await httpClient.data(for: request, domain: .rezkaConstantsApi)
+        let html = String(decoding: data, as: UTF8.self)
+        guard !html.isEmpty else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
         }
-        
-        switch response.statusCode {
-        case 200...299:
-            let html = String(decoding: data, as: UTF8.self)
-            guard !html.isEmpty else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
-            }
-
-            guard !html.isRezkaLoginPage else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
-            }
-            
-            return try DetailedMediaRezkaAPIResponse(from: html).detailedMedia
-        default:
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
+        guard !html.isRezkaLoginPage else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
         }
+        return try DetailedMediaRezkaAPIResponse(from: html).detailedMedia
     }
     
     private func fetchSeasons(mediaId: Int, translationId: Int) async throws -> SeasonsData {
         let request = seasonsRequest(mediaId: mediaId, translationId: translationId)
-        
-        let (data, response) = try await session.data(for: request)
-        
-        guard let response = response as? HTTPURLResponse else {
-            throw DataError.generate(for: .rezkaConstantsApi, error: .bad)
+        let (data, _) = try await httpClient.data(for: request, domain: .rezkaConstantsApi, acceptedStatusCodes: 200...499)
+        let html = String(decoding: data, as: UTF8.self)
+        guard !html.isEmpty else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .empty)
         }
-        
-        switch response.statusCode {
-            
-        case (200...299), (400...499):
-            let html = String(decoding: data, as: UTF8.self)
-            guard !html.isEmpty else {
-                throw DataError.generate(for:.rezkaConstantsApi, error: .empty)
-            }
-
-            guard !html.isRezkaLoginPage else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
-            }
-            
-            guard let object = try? JSONDecoder().decode(SeasonsData.self , from: data) else {
-                throw DataError.generate(for: .rezkaConstantsApi, error: .mapping)
-            }
-            
-            return object
-            
-        default:
-            throw DataError.generate(for: .rezkaConstantsApi, error: .server)
+        guard !html.isRezkaLoginPage else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .authorization)
         }
+        guard let response = try? JSONDecoder().decode(SeasonsResponse.self, from: data) else {
+            throw DataError.generate(for: .rezkaConstantsApi, error: .mapping)
+        }
+        return response.data
     }
     
     private func generateSearchURL(from query: String, page: Int = 1) -> URL {
@@ -163,6 +119,10 @@ struct MediaRezkaApi {
         }
         
         return (urlComponents?.url)!
+    }
+
+    private func generateNewestSliderURL() -> URL {
+        URL(string: "\(ConstantsApi.server)/engine/ajax/get_newest_slider_content.php")!
     }
     
     private func generateNewMediaURL(from category: Category, filter: SubCategoryList?, genre: SubCategoryList?, page: Int = 1) -> URL {
@@ -224,17 +184,26 @@ struct MediaRezkaApi {
         request.addValue(ApiConstants.AcceptTypeHtml, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
         return request
     }
+
+    private func sliderRequest(for id: Int) -> URLRequest {
+        var request = URLRequest(url: generateNewestSliderURL())
+        request.httpMethod = ApiConstants.HttpMethod.post.rawValue
+        request.setFormBody([URLQueryItem(name: "id", value: "\(id)")])
+        request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
+        request.setValue("\(ConstantsApi.server)/", forHTTPHeaderField: "Referer")
+        request.setValue(ConstantsApi.server, forHTTPHeaderField: "Origin")
+        request.setValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
+        request.setValue(ApiConstants.AcceptTypeHtml, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
+        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        return request
+    }
     
     private func seasonsRequest(mediaId: Int, translationId: Int) -> URLRequest {
-        var bodyComponents = URLComponents()
-        bodyComponents.queryItems = [URLQueryItem(name: "id", value: "\(mediaId)"),
-                                     URLQueryItem(name: "translator_id", value: "\(translationId)"),
-                                     URLQueryItem(name: "action", value: "get_episodes"),
-        ]
-        
         var request = URLRequest(url: URL(string: "\(ConstantsApi.server)/ajax/get_cdn_series/")!)
         request.httpMethod = ApiConstants.HttpMethod.post.rawValue
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        request.setFormBody([URLQueryItem(name: "id", value: "\(mediaId)"),
+                             URLQueryItem(name: "translator_id", value: "\(translationId)"),
+                             URLQueryItem(name: "action", value: "get_episodes")])
         request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
         request.addValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.addValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)
@@ -242,7 +211,6 @@ struct MediaRezkaApi {
     }
     
     private func streamRequest(mediaId: Int, translationId: Int, season: Int?, episode: Int?) -> URLRequest {
-        var bodyComponents = URLComponents()
         var additionalData = [URLQueryItem]()
         
         if let season = season, let episode = episode {
@@ -253,14 +221,10 @@ struct MediaRezkaApi {
             additionalData = [URLQueryItem(name: "action", value: "get_movie")]
         }
         
-        bodyComponents.queryItems = [URLQueryItem(name: "id", value: "\(mediaId)"),
-                                     URLQueryItem(name: "translator_id", value: "\(translationId)")]
-        
-        bodyComponents.queryItems?.append(contentsOf: additionalData)
-        
         var request = URLRequest(url: URL(string: "\(ConstantsApi.server)/ajax/get_cdn_series/")!)
         request.httpMethod = ApiConstants.HttpMethod.post.rawValue
-        request.httpBody = bodyComponents.query?.data(using: .utf8)
+        request.setFormBody([URLQueryItem(name: "id", value: "\(mediaId)"),
+                             URLQueryItem(name: "translator_id", value: "\(translationId)")] + additionalData)
         request.setValue(ApiConstants.userAgent, forHTTPHeaderField: ApiConstants.userAgentKey)
         request.addValue(ApiConstants.formContentType, forHTTPHeaderField: ApiConstants.contentTypeKey)
         request.addValue(ApiConstants.AcceptTypeJson, forHTTPHeaderField: ApiConstants.AcceptTypeKey)

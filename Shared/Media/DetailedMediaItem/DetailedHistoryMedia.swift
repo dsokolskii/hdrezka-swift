@@ -62,6 +62,25 @@ final class DetailedHistoryMedia: ObservableObject, Codable {
         self.updatedAt = updatedAt
     }
     
+    func copy() -> DetailedHistoryMedia {
+        DetailedHistoryMedia(
+            mediaId: mediaId,
+            translation: translation,
+            season: season,
+            episode: episode,
+            quality: quality,
+            playbackPosition: playbackPosition,
+            playbackDuration: playbackDuration,
+            title: title,
+            coverURL: coverURL,
+            mediaURL: mediaURL,
+            isSeries: isSeries,
+            seasonTitle: seasonTitle,
+            episodeTitle: episodeTitle,
+            updatedAt: updatedAt
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case mediaId, translation, season, episode, quality, playbackPosition, playbackDuration, title, coverURL, mediaURL, isSeries, seasonTitle, episodeTitle, updatedAt
     }

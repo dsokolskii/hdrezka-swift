@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.dsoft.rezka-player</string>
+		<string>group.com.isoft.rezka-player.tvos</string>
 	</array>
 </dict>
 </plist>

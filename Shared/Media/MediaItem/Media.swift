@@ -113,6 +113,11 @@ struct Media {
 extension Media: Codable {}
 extension Media: Equatable {}
 extension Media: Identifiable {}
+extension Media: Hashable {
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
 
 extension Media {
     
@@ -120,13 +125,6 @@ extension Media {
         [
             .init(title: "one", url: "https://example.com", descriptionShort: "description short", description: "description", coverUrl: "", seriesInfo: "", category: .films, quality: .unknown)
         ]
-    }
-    
-    static var previewCategoryArticles: [CategoryMedias] {
-        let articles = previewData
-        return Category.allCases.map {
-            .init(category: $0, medias: articles.shuffled())
-        }
     }
 }
 

@@ -9,13 +9,13 @@ struct ApiConstants {
     
     enum ResponseError: String, CaseIterable {
         case `default`
-        case empty = "Empty Response"
-        case bad = "Bad Response"
-        case server = "A server error occurred"
-        case mapping = "Can't map response to model"
-        case authorization = "Login required on rezka.fi"
-        case unknownStreamQuality = "Wrong Stream Quality"
-        case emptySearch = "Please enter searched text"
+        case empty = "Пустой ответ"
+        case bad = "Некорректный ответ"
+        case server = "Ошибка сервера"
+        case mapping = "Не удалось обработать ответ"
+        case authorization = "Требуется вход"
+        case unknownStreamQuality = "Неверное качество"
+        case emptySearch = "Введите текст поиска"
         
         var code: Int {
             return 12300 + (self.index ?? .zero)
@@ -77,4 +77,20 @@ extension Error {
 
 extension Notification.Name {
     static let rezkaAuthorizationRequired = Notification.Name("rezkaAuthorizationRequired")
+}
+
+extension URLRequest {
+    /// Тело `application/x-www-form-urlencoded`: экранируется всё, кроме unreserved-символов RFC 3986,
+    /// поэтому `&`, `=`, `+` и `%` в значениях доходят до сервера без искажений.
+    mutating func setFormBody(_ items: [URLQueryItem]) {
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        func encode(_ value: String) -> String {
+            value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+        }
+
+        let body = items
+            .map { "\(encode($0.name))=\(encode($0.value ?? ""))" }
+            .joined(separator: "&")
+        httpBody = Data(body.utf8)
+    }
 }
