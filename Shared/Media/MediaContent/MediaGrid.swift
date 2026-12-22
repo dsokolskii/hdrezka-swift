@@ -40,6 +40,72 @@ struct MediaCard: View {
     }
 }
 
+struct MediaResumeCard: View {
+    let media: Media
+    let progress: Double
+    let isBookmarked: Bool
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            MediaArtwork(
+                url: media.coverURL,
+                size: CGSize(width: 240, height: 360),
+                layout: .resume
+            )
+
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.82)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Spacer()
+                    if isBookmarked {
+                        Image(systemName: "bookmark.fill")
+                            .font(.caption.weight(.semibold))
+                            .padding(8)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .accessibilityLabel("В закладках")
+                    }
+                }
+
+                Spacer()
+
+                Text(media.title)
+                    .font(.headline.weight(.bold))
+                    .lineLimit(2)
+
+                if media.descriptionShort.isEmpty == false {
+                    Text(media.descriptionShort)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.78))
+                        .lineLimit(1)
+                }
+
+                GeometryReader { proxy in
+                    Capsule()
+                        .fill(.white.opacity(0.25))
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(AppTheme.accent)
+                                .frame(width: proxy.size.width * min(max(progress, 0), 1))
+                        }
+                }
+                .frame(height: 4)
+                .accessibilityLabel("Просмотрено \(Int(min(max(progress, 0), 1) * 100)) процентов")
+            }
+            .foregroundStyle(.white)
+            .padding(14)
+        }
+        .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
+        #if os(tvOS)
+        .hoverEffect(.highlight)
+        #endif
+    }
+}
+
 struct MediaListOverlay: View {
     let phase: DataFetchPhase<[Media]>
     var emptyImage: Image?
@@ -55,6 +121,167 @@ struct MediaListOverlay: View {
             RetryView(text: error.localizedDescription, retryAction: retry)
         default:
             EmptyView()
+        }
+    }
+}
+
+struct MediaArtwork: View {
+    enum Layout: Equatable {
+        case poster, resume, hero
+    }
+
+    let url: URL?
+    let size: CGSize
+    let layout: Layout
+    /// Height of the backdrop's top part that the hero poster must stay below.
+    var topInset: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        ZStack {
+            if layout == .poster {
+                Color.white.opacity(0.08)
+            }
+            if let url {
+                CacheAsyncImage(
+                    url: url,
+                    scale: displayScale,
+                    targetSize: size,
+                    session: RezkaURLSession.shared,
+                    requestHeaders: ApiConstants.imageHeaders
+                ) { phase in
+                    switch phase {
+                    case .success(let image):
+                        artwork(platformImageView(image).resizable())
+                    case .empty:
+                        Color.clear
+                            .overlay { if layout == .poster { ProgressView() } }
+                    case .failure:
+                        missingArtwork
+                    }
+                }
+                .id(url)
+            } else {
+                missingArtwork
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func artwork(_ image: Image) -> some View {
+        if layout == .poster {
+            image.scaledToFill()
+                .frame(width: size.width, height: size.height)
+        } else {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let height = proxy.size.height
+                image.scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
+                    .blur(radius: layout == .resume ? 18 : 44, opaque: true)
+                    .saturation(layout == .resume ? 1 : 1.12)
+                    .overlay {
+                        LinearGradient(
+                            colors: [.black.opacity(0.48), .black.opacity(0.18), .clear],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                    }
+                    .overlay(alignment: .trailing) {
+                        if layout == .hero {
+                            image.scaledToFit()
+                                .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
+                                .frame(width: width * 0.29, height: (height - topInset) * 0.86)
+                                .padding(.trailing, width * 0.055)
+                                .padding(.top, topInset)
+                        } else {
+                            image.scaledToFit()
+                                .frame(width: width * 0.42, height: height, alignment: .trailing)
+                                .padding(.trailing, width * 0.06)
+                                .mask {
+                                    LinearGradient(colors: [.clear, .white], startPoint: .leading,
+                                                   endPoint: UnitPoint(x: 0.52, y: 0.5))
+                                }
+                        }
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var missingArtwork: some View {
+        if layout == .poster {
+            Image(systemName: "film")
+                .font(.largeTitle)
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
+/// Lets a scroll view run under the tvOS tab bar and passes the covered height to its content.
+struct UnderTopBar<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        #if os(tvOS)
+        GeometryReader { proxy in
+            content(proxy.safeAreaInsets.top)
+                .ignoresSafeArea(edges: .top)
+        }
+        #else
+        content(0)
+        #endif
+    }
+}
+
+/// Full-bleed header of a title page and of the home and catalog banners.
+struct MediaHero<Actions: View>: View {
+    let coverURL: URL?
+    let eyebrow: String
+    let title: String
+    let subtitle: String
+    /// Extra backdrop above the content, for a header that starts under the tab bar.
+    var topInset: CGFloat = 0
+    @ViewBuilder let actions: () -> Actions
+
+    #if os(macOS)
+    private let poster = CGSize(width: 188, height: 282)
+    private let inset: CGFloat = 26
+    private let height: CGFloat = 370
+    #else
+    private let poster = CGSize(width: 352, height: 528)
+    private let inset: CGFloat = 48
+    private let height: CGFloat = 620
+    #endif
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: inset * 0.55) {
+                SectionHeader(eyebrow: eyebrow, title: title, subtitle: subtitle)
+                actions()
+            }
+            .padding(.vertical, inset)
+            .containerRelativeFrame(.horizontal) { width, _ in
+                (width - 2 * AppTheme.pagePadding) * (coverURL == nil ? 0.92 : 0.68)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AppTheme.pagePadding)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .padding(.top, topInset)
+        .background {
+            if let coverURL {
+                MediaArtwork(url: coverURL, size: poster, layout: .hero, topInset: topInset)
+                    .mask(LinearGradient(colors: [.white, .white.opacity(0.94), .clear],
+                                         startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+            } else {
+                LinearGradient(colors: [AppTheme.backgroundBottom.opacity(0.35), AppTheme.backgroundBottom],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+            }
         }
     }
 }

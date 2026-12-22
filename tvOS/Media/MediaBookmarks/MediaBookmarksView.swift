@@ -182,6 +182,9 @@ struct MediaBookmarksView: View {
         }
         .padding(.horizontal, -22)
         .padding(.vertical, -14)
+        #if os(tvOS)
+        .scrollClipDisabled()
+        #endif
         .scrollIndicators(.hidden)
     }
 

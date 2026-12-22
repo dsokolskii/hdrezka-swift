@@ -39,6 +39,14 @@ enum ConstantsApi {
     }
 
     static func secureURLString(from value: String) -> String {
+        let normalized = normalizedURLString(from: value)
+        // static.hdrezka.ac is unreachable from some networks; statichdrezka.ac serves the same files.
+        let imageHostPrefix = "https://static.hdrezka.ac/"
+        guard normalized.hasPrefix(imageHostPrefix) else { return normalized }
+        return "https://statichdrezka.ac/" + normalized.dropFirst(imageHostPrefix.count)
+    }
+
+    private static func normalizedURLString(from value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.isEmpty == false else { return "" }
 

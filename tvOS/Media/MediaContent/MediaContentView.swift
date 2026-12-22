@@ -41,29 +41,54 @@ struct MediaContentView: View {
     }
 
     private func catalogPage(showSubcategoryRail: Bool) -> some View {
+        UnderTopBar { topInset in
+            catalogScroll(showSubcategoryRail: showSubcategoryRail, topInset: topInset)
+        }
+    }
+
+    private func catalogScroll(showSubcategoryRail: Bool, topInset: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                if showSubcategoryRail {
-                    subcategoryRail
+                if let featuredMedia {
+                    MediaHero(
+                        coverURL: featuredMedia.coverURL,
+                        eyebrow: featuredMedia.isSeries ? "Сериал" : "Фильм",
+                        title: featuredMedia.title,
+                        subtitle: featuredSubtitle,
+                        topInset: topInset
+                    ) {
+                        NavigationLink(value: DetailRoute(media: featuredMedia)) {
+                            Label("Подробнее", systemImage: "play.fill")
+                        }
+                        .appButton(.primary, size: .large)
+                        .focused($focusedTarget, equals: .media(featuredMedia.id))
+                        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                    }
                 }
 
-                MediaGrid(
-                    medias: viewModel.newMedias,
-                    columns: columns,
-                    spacing: AppTheme.gridSpacing,
-                    loadMore: loadMoreTask
-                ) { media, index in
-                    NavigationLink(value: DetailRoute(media: media)) {
-                        MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                VStack(alignment: .leading, spacing: 30) {
+                    if showSubcategoryRail {
+                        subcategoryRail
                     }
-                    .buttonStyle(.borderless)
-                    .focused($focusedTarget, equals: .media(media.id))
-                    .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
+
+                    MediaGrid(
+                        medias: viewModel.newMedias.filter { $0.id != featuredMedia?.id },
+                        columns: columns,
+                        spacing: AppTheme.gridSpacing,
+                        loadMore: loadMoreTask
+                    ) { media, index in
+                        NavigationLink(value: DetailRoute(media: media)) {
+                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                        }
+                        .buttonStyle(.borderless)
+                        .focused($focusedTarget, equals: .media(media.id))
+                        .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
+                    }
+                    .padding(.bottom, 48)
                 }
-                .padding(.bottom, 48)
+                .padding(.horizontal, AppTheme.pagePadding)
             }
-            .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, 34)
+            .padding(.top, featuredMedia == nil ? topInset + 34 : 0)
         }
         .scrollIndicators(.hidden)
     }
@@ -163,6 +188,17 @@ struct MediaContentView: View {
         index.isMultiple(of: columns.count)
     }
 
+    private var featuredMedia: Media? {
+        viewModel.featuredMedia
+    }
+
+    private var featuredSubtitle: String {
+        [viewModel.selectedFilter?.name, featuredMedia?.descriptionShort]
+            .compactMap { $0 }
+            .filter { $0.isEmpty == false }
+            .joined(separator: " · ")
+    }
+
     private var isBlockingOverlayPresented: Bool {
         viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
     }
@@ -175,6 +211,7 @@ struct MediaHomeShelfDescriptor {
 
 struct MediaHomeShelfItem: Identifiable {
     let media: Media
+    let progress: Double?
     let autoResumePlaybackPosition: Double?
     /// Идентификатор тайтла в истории просмотра. Не-nil только для подборки
     /// «Продолжить просмотр» — используется для удаления из подборки.
@@ -303,7 +340,7 @@ final class MediaHomeViewModel {
         MediaHomeShelf(
             descriptor: descriptor,
             items: Array(medias.prefix(12)).map {
-                MediaHomeShelfItem(media: $0, autoResumePlaybackPosition: nil, mediaId: nil)
+                MediaHomeShelfItem(media: $0, progress: nil, autoResumePlaybackPosition: nil, mediaId: nil)
             }
         )
     }
@@ -324,6 +361,7 @@ final class MediaHomeViewModel {
                         category: item.isSeries ? .series : .films,
                         quality: .unknown
                     ),
+                    progress: min(max(item.progress, 0), 1),
                     autoResumePlaybackPosition: item.playbackPosition,
                     mediaId: item.mediaId
                 )
@@ -469,19 +507,10 @@ struct MediaHomeView: View {
 
     private func shelfSection(_ shelf: MediaHomeShelf) -> some View {
         VStack(alignment: .leading, spacing: shelfHeaderSpacing) {
-            HStack(spacing: 16) {
-                Image(systemName: shelf.descriptor.category.homeShelfIcon)
-                    .font(.system(size: shelfIconSize, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .frame(width: shelfIconSlot, height: shelfIconSlot)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(shelf.descriptor.title)
-                        .font(.system(size: shelfTitleSize, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-            }
-            .padding(.horizontal, AppTheme.pagePadding)
+            Text(shelf.descriptor.title)
+                .font(.system(size: shelfTitleSize, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, AppTheme.pagePadding)
 
             ScrollView(.horizontal) {
                 LazyHStack(spacing: AppTheme.gridSpacing) {
@@ -492,7 +521,7 @@ struct MediaHomeView: View {
                         Group {
                             #if os(macOS)
                             NavigationLink(value: media) {
-                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked, progress: item.progress)
                             }
                             .buttonStyle(.borderless)
                             .simultaneousGesture(TapGesture().onEnded {
@@ -503,14 +532,14 @@ struct MediaHomeView: View {
                                 media: media,
                                 autoResumePlaybackPosition: item.autoResumePlaybackPosition
                             )) {
-                                shelfItemLabel(media: media, isBookmarked: isBookmarked)
+                                shelfItemLabel(media: media, isBookmarked: isBookmarked, progress: item.progress)
                             }
                             .buttonStyle(.borderless)
                             #endif
                         }
                         .frame(
-                            width: MediaItemViewView.coverSize.width,
-                            height: MediaItemViewView.coverSize.height
+                            width: item.progress == nil ? MediaItemViewView.coverSize.width : shelfCardSize.width,
+                            height: item.progress == nil ? MediaItemViewView.coverSize.height : shelfCardSize.height
                         )
                         .focused($focusedTarget, equals: .media(media.id))
                         .onMoveLeftToProfileMenu(index == 0, perform: onMoveLeftToProfileMenu)
@@ -538,17 +567,38 @@ struct MediaHomeView: View {
                 .padding(.trailing, AppTheme.pagePadding)
                 .padding(.vertical, 10)
             }
+            #if os(tvOS)
+            .scrollClipDisabled()
+            #endif
             .scrollIndicators(.hidden)
             .focusSection()
         }
     }
 
-    private func shelfItemLabel(media: Media, isBookmarked: Bool) -> some View {
-        MediaItemViewView(media: media, isBookmarked: isBookmarked)
-            .frame(
-                width: MediaItemViewView.coverSize.width,
-                height: MediaItemViewView.coverSize.height
+    @ViewBuilder
+    private func shelfItemLabel(media: Media, isBookmarked: Bool, progress: Double?) -> some View {
+        if let progress {
+            MediaResumeCard(
+                media: media,
+                progress: progress,
+                isBookmarked: isBookmarked
             )
+            .frame(width: shelfCardSize.width, height: shelfCardSize.height)
+        } else {
+            MediaItemViewView(media: media, isBookmarked: isBookmarked)
+                .frame(
+                    width: MediaItemViewView.coverSize.width,
+                    height: MediaItemViewView.coverSize.height
+                )
+        }
+    }
+
+    private var shelfCardSize: CGSize {
+        #if os(macOS)
+        CGSize(width: 336, height: 190)
+        #else
+        CGSize(width: 420, height: 236)
+        #endif
     }
 
     private var shelfHeaderSpacing: CGFloat {
@@ -556,22 +606,6 @@ struct MediaHomeView: View {
         14
         #else
         18
-        #endif
-    }
-
-    private var shelfIconSize: CGFloat {
-        #if os(macOS)
-        18
-        #else
-        20
-        #endif
-    }
-
-    private var shelfIconSlot: CGFloat {
-        #if os(macOS)
-        34
-        #else
-        54
         #endif
     }
 
@@ -605,25 +639,6 @@ struct MediaHomeView: View {
 
     private var isBlockingOverlayPresented: Bool {
         viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
-    }
-}
-
-private extension Category {
-    var homeShelfIcon: String {
-        switch self {
-        case .general:
-            "clock.arrow.trianglehead.counterclockwise.rotate.90"
-        case .films:
-            "film.stack.fill"
-        case .series:
-            "tv.fill"
-        case .animation:
-            "sparkles.tv.fill"
-        case .cartoons:
-            "popcorn.fill"
-        default:
-            "play.square.stack.fill"
-        }
     }
 }
 

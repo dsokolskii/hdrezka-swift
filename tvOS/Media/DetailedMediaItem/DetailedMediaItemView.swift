@@ -1,10 +1,6 @@
 import SwiftUI
 
 struct DetailedMediaItemView: View {
-    private static let wideCoverSize = CGSize(width: 300, height: 450)
-    private static let heroLeadingPanelWidth: CGFloat = 480
-    private static let factsPanelTargetWidth: CGFloat = 1400
-    private static let factsPanelPadding: CGFloat = 34
     private static let descriptionCollapsedLineLimit = 5
     private static let playbackStatusIconSize: CGFloat = 24
     private static let playbackLoaderSize: CGFloat = 16
@@ -91,7 +87,7 @@ struct DetailedMediaItemView: View {
             ScrollViewReader { scrollProxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        heroHeader(contentWidth: availableWidth)
+                        heroHeader
                             .id(DetailScrollAnchor.top)
 
                         mainContent(availableWidth: availableWidth)
@@ -128,85 +124,42 @@ struct DetailedMediaItemView: View {
         )
     }
 
-    @ViewBuilder
-    private func heroHeader(contentWidth: CGFloat) -> some View {
-        heroOverlayContent(availableWidth: contentWidth)
-            .frame(width: contentWidth, alignment: .leading)
-            .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, AppTheme.pagePadding)
-    }
-
-    private func heroOverlayContent(availableWidth: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            heroLeadingPanel
-            Spacer(minLength: factsPanelPosterSpacing)
-            heroFactsPanel(width: factsPanelWidth(for: availableWidth))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var heroLeadingPanel: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            posterView
+    private var heroHeader: some View {
+        MediaHero(
+            coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
+            eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
+            title: viewModel.displayTitle,
+            subtitle: viewModel.displaySubtitle
+        ) {
             heroControlsPanel
-        }
-        .frame(
-            width: Self.heroLeadingPanelWidth,
-            alignment: .topLeading
-        )
-        .frame(
-            maxWidth: Self.heroLeadingPanelWidth,
-            alignment: .topLeading
-        )
-    }
-
-    @ViewBuilder
-    private var posterView: some View {
-        if let coverUrl = viewModel.coverUrl {
-            CacheAsyncImage(
-                url: coverUrl,
-                session: RezkaURLSession.shared,
-                requestHeaders: ApiConstants.imageHeaders
-            ) { phase in
-                phase.view
-            }
-            .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
-            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(.quaternary)
-                .frame(width: Self.wideCoverSize.width, height: Self.wideCoverSize.height)
-                .overlay {
-                    Image(systemName: "play.rectangle.fill")
-                        .font(.system(size: 58, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.36))
-                }
         }
     }
 
     private var heroControlsPanel: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
+                Button {
+                    startPlayback(.play)
+                } label: {
+                    HStack(spacing: 12) {
+                        playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .play)
+                        Text(viewModel.resumePlaybackPosition == nil ? "Смотреть" : "С начала")
+                    }
+                }
+                .appButton(.primary)
+                .focused($focusedHeroControl, equals: .play)
+                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                .disabled(viewModel.isPreparingPlayback)
+
                 Menu {
                     BookmarkFolderMenuItems(viewModel: viewModel, bookmarkViewModel: bookmarkViewModel)
                 } label: {
                     Image(systemName: bookmarkViewModel.bookMarkIcon(for: viewModel.media))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(bookmarkViewModel.isBookmarked(for: viewModel.media) ? .yellow : .white)
+                        .accessibilityLabel("Закладки")
                 }
-                .appButton(size: .small, shape: .circle)
+                .appButton(shape: .circle)
                 .focused($focusedHeroControl, equals: .bookmark)
-                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
                 .disabled(viewModel.mediaID == nil || bookmarkViewModel.isUpdating || bookmarkViewModel.folders.isEmpty)
-
-                Button {
-                    startPlayback(.play)
-                } label: {
-                    playButtonLabel
-                }
-                .appButton(.primary, size: .small, shape: .circle)
-                .focused($focusedHeroControl, equals: .play)
-                .disabled(viewModel.isPreparingPlayback)
 
                 if viewModel.resumePlaybackPosition != nil {
                     Button {
@@ -220,25 +173,24 @@ struct DetailedMediaItemView: View {
                 }
             }
 
-            if viewModel.currentTranslationTitle != nil {
-                translationMenu
+            HStack(spacing: 16) {
+                if viewModel.currentTranslationTitle != nil {
+                    translationMenu
+                        .minimumScaleFactor(0.8)
+                }
+                if viewModel.streams?.qualities != nil {
+                    qualityMenu
+                }
             }
 
-            if let seasons = viewModel.seasonsInCurrentTranslation, seasons.isEmpty == false {
+            if let seasons = viewModel.seasonsInCurrentTranslation, !seasons.isEmpty {
                 HStack(spacing: 12) {
                     seasonControl
                     episodeControl
                 }
             }
-
-            if viewModel.streams?.qualities != nil {
-                qualityMenu
-            }
         }
-        .frame(
-            width: Self.heroLeadingPanelWidth,
-            alignment: .leading
-        )
+        .lineLimit(1)
     }
 
     private var translationMenu: some View {
@@ -249,7 +201,7 @@ struct DetailedMediaItemView: View {
         }
         .appButton(size: .small)
         .focused($focusedHeroControl, equals: .translation)
-        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+        .onMoveLeftToProfileMenu(viewModel.seasonsInCurrentTranslation?.isEmpty != false, perform: onMoveLeftToProfileMenu)
     }
 
     @ViewBuilder
@@ -311,11 +263,7 @@ struct DetailedMediaItemView: View {
         }
         .appButton(size: .small)
         .focused($focusedHeroControl, equals: .quality)
-        .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-    }
-
-    private var playButtonLabel: some View {
-        playbackStatusIcon(isLoading: viewModel.preparingPlaybackAction == .play)
+        .onMoveLeftToProfileMenu(viewModel.currentTranslationTitle == nil, perform: onMoveLeftToProfileMenu)
     }
 
     private func playbackStatusIcon(isLoading: Bool) -> some View {
@@ -340,15 +288,9 @@ struct DetailedMediaItemView: View {
         .clipped()
     }
 
-    private func mainContent(availableWidth: CGFloat) -> some View {
-        let bodyWidth = AppTheme.pageBodyWidth(for: availableWidth)
-
-        return VStack(alignment: .leading, spacing: 24) {
-            SectionHeader(
-                eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
-                title: viewModel.displayTitle,
-                subtitle: viewModel.displaySubtitle
-            )
+    private func mainContent(availableWidth bodyWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            heroFactsPanel(width: bodyWidth)
 
             if viewModel.description.isEmpty == false {
                 ExpandableDescriptionText(
@@ -359,15 +301,13 @@ struct DetailedMediaItemView: View {
                     .padding(.top, 8)
             }
 
-            if viewModel.relatedTitles.isEmpty == false {
+            if !viewModel.relatedTitles.isEmpty {
                 relatedTitlesSection(width: bodyWidth)
-                    .padding(.top, 12)
                     .id(DetailScrollAnchor.relatedTitles)
             }
 
-            if viewModel.media.isSeries, viewModel.episodeSchedule.isEmpty == false {
+            if !viewModel.episodeSchedule.isEmpty {
                 episodeScheduleSection(width: bodyWidth)
-                    .padding(.top, 12)
                     .id(DetailScrollAnchor.episodeSchedule)
             }
         }
@@ -378,20 +318,17 @@ struct DetailedMediaItemView: View {
     }
 
     private func relatedTitlesSection(width: CGFloat) -> some View {
-        AppPanel {
-            VStack(alignment: .leading, spacing: 16) {
-                Label("Связанные тайтлы", systemImage: "rectangle.stack")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Связанные тайтлы", systemImage: "rectangle.stack")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(viewModel.relatedTitles.prefix(8)) { item in
-                        relatedTitleRow(item)
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(viewModel.relatedTitles) { item in
+                    relatedTitleRow(item)
                 }
-                .focusSection()
             }
-            .frame(width: max(0, width - 68), alignment: .leading)
+            .focusSection()
         }
         .frame(width: width, alignment: .leading)
     }
@@ -463,25 +400,8 @@ struct DetailedMediaItemView: View {
     }
 
     private func episodeScheduleSection(width: CGFloat) -> some View {
-        AppPanel {
-            VStack(alignment: .leading, spacing: 16) {
-                Label("График выхода серий", systemImage: "calendar")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(viewModel.episodeSchedule.prefix(8).enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Divider()
-                        }
-                        episodeScheduleRow(item)
-                    }
-                }
-                .focusSection()
-            }
-            .frame(width: max(0, width - 68), alignment: .leading)
-        }
-        .frame(width: width, alignment: .leading)
+        EpisodeSchedule(episodes: viewModel.episodeSchedule, allowsSeasonSelection: false, row: episodeScheduleRow)
+            .frame(width: width, alignment: .leading)
     }
 
     private func episodeScheduleRow(_ item: EpisodeReleaseScheduleItem) -> some View {
@@ -557,18 +477,13 @@ struct DetailedMediaItemView: View {
     @ViewBuilder
     private func heroFactsPanel(width: CGFloat) -> some View {
         if viewModel.info.isEmpty == false {
-            AppPanel {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("О тайтле")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.74))
-
-                    factsGrid(contentWidth: factsPanelContentWidth(for: width))
-                }
-                .frame(width: factsPanelContentWidth(for: width), alignment: .leading)
+            VStack(alignment: .leading, spacing: 20) {
+                Text("О тайтле")
+                    .font(.title2.bold())
+                factsGrid(contentWidth: width)
             }
             .frame(width: width, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 16)
         }
     }
 
@@ -606,18 +521,6 @@ struct DetailedMediaItemView: View {
         28
     }
 
-    private var factsPanelPosterSpacing: CGFloat {
-        72
-    }
-
-    private func factsPanelWidth(for availableWidth: CGFloat) -> CGFloat {
-        let availableAfterLeadingPanel = availableWidth - Self.heroLeadingPanelWidth - factsPanelPosterSpacing
-        return max(0, min(Self.factsPanelTargetWidth, availableAfterLeadingPanel))
-    }
-
-    private func factsPanelContentWidth(for panelWidth: CGFloat) -> CGFloat {
-        max(0, panelWidth - (Self.factsPanelPadding * 2))
-    }
 
     private func factsValueWidth(for contentWidth: CGFloat) -> CGFloat {
         max(0, contentWidth - factsLabelWidth - factsColumnSpacing)
@@ -680,24 +583,14 @@ private struct ExpandableDescriptionText: View {
     let width: CGFloat
     let collapsedLineLimit: Int
 
-    @FocusState private var isDescriptionFocused: Bool
     @State private var isExpanded = false
     @State private var fullTextHeight: CGFloat = 0
     @State private var collapsedTextHeight: CGFloat = 0
 
     private static let lineSpacing: CGFloat = 4
-    private static let accordionPadding: CGFloat = 14
-    private static let cornerRadius: CGFloat = 18
 
     var body: some View {
-        Button {
-            guard canToggleExpansion else { return }
-            toggleExpansion()
-        } label: {
-            accordionContent
-        }
-        .appButton(shape: .roundedRectangle(radius: Self.cornerRadius))
-        .focused($isDescriptionFocused)
+        accordionContent
         .frame(width: width, alignment: .leading)
         .overlay(alignment: .topLeading) {
             measurementViews
@@ -718,27 +611,17 @@ private struct ExpandableDescriptionText: View {
             descriptionText(lineLimit: currentLineLimit)
 
             if canToggleExpansion {
-                HStack(spacing: 7) {
-                    Text(isExpanded ? "Скрыть" : "Подробнее")
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2.weight(.bold))
-                }
-                .font(.caption.weight(.semibold))
-                .padding(.top, 2)
+                Button(isExpanded ? "Скрыть" : "Подробнее", action: toggleExpansion)
+                    .appButton(size: .small)
             }
         }
-        .padding(Self.accordionPadding)
         .frame(width: width, alignment: .leading)
-        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
     }
 
     private var currentLineLimit: Int? {
         isExpanded ? nil : collapsedLineLimit
     }
 
-    private var textWidth: CGFloat {
-        return max(0, width - Self.accordionPadding * 2)
-    }
 
     private var canToggleExpansion: Bool {
         if fullTextHeight > 0, collapsedTextHeight > 0 {
@@ -768,17 +651,14 @@ private struct ExpandableDescriptionText: View {
     private func descriptionText(lineLimit: Int?) -> some View {
         Text(text)
             .font(.headline.weight(.medium))
-            .foregroundStyle(descriptionForegroundColor)
+            .foregroundStyle(.white.opacity(0.88))
             .multilineTextAlignment(.leading)
             .lineSpacing(Self.lineSpacing)
             .lineLimit(lineLimit)
-            .frame(width: textWidth, alignment: .leading)
+            .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var descriptionForegroundColor: Color {
-        isDescriptionFocused ? .black.opacity(0.86) : .white.opacity(0.82)
-    }
 
     private var measurementViews: some View {
         ZStack(alignment: .topLeading) {

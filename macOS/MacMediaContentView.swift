@@ -19,25 +19,39 @@ struct MacMediaContentView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    pageHeader
-
-                    subcategoryRail
-
-                    MediaGrid(
-                        medias: mediaItems,
-                        columns: columns,
-                        spacing: AppTheme.gridSpacing,
-                        loadMore: loadMoreTask
-                    ) { media, _ in
-                        NavigationLink(value: media) {
-                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                    if let featuredMedia {
+                        MediaHero(
+                            coverURL: featuredMedia.coverURL,
+                            eyebrow: pageTitle,
+                            title: featuredMedia.title,
+                            subtitle: featuredMedia.descriptionShort
+                        ) {
+                            NavigationLink(value: featuredMedia) {
+                                Label("Подробнее", systemImage: "play.fill")
+                            }
+                            .appButton(.primary, size: .large)
                         }
-                        .buttonStyle(.borderless)
                     }
-                    .padding(.bottom, 48)
+
+                    VStack(alignment: .leading, spacing: 24) {
+                        subcategoryRail
+
+                        MediaGrid(
+                            medias: mediaItems,
+                            columns: columns,
+                            spacing: AppTheme.gridSpacing,
+                            loadMore: loadMoreTask
+                        ) { media, _ in
+                            NavigationLink(value: media) {
+                                MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(.bottom, 48)
+                    }
+                    .padding(.horizontal, AppTheme.pagePadding)
                 }
-                .padding(.horizontal, AppTheme.pagePadding)
-                .padding(.top, 24)
+                .padding(.top, featuredMedia == nil ? 24 : 0)
             }
             .scrollIndicators(.hidden)
             .screenBackground()
@@ -54,18 +68,8 @@ struct MacMediaContentView: View {
         }
     }
 
-    private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(pageTitle)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-
-            if let filterName = viewModel.selectedFilter?.name {
-                Text(filterName)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var featuredMedia: Media? {
+        viewModel.featuredMedia
     }
 
     private var columns: [GridItem] {
@@ -82,7 +86,7 @@ struct MacMediaContentView: View {
     }
 
     private var mediaItems: [Media] {
-        viewModel.newMedias
+        viewModel.newMedias.filter { $0.id != featuredMedia?.id }
     }
 
     private var subcategoryRail: some View {
