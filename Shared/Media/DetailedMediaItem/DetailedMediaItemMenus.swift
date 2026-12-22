@@ -17,6 +17,55 @@ struct MenuChoiceButton: View {
     }
 }
 
+struct EpisodeSchedule<Row: View>: View {
+    let episodes: [EpisodeReleaseScheduleItem]
+    let allowsSeasonSelection: Bool
+    @ViewBuilder let row: (EpisodeReleaseScheduleItem) -> Row
+    @State private var selectedSeason: String?
+
+    var body: some View {
+        let groups = Dictionary(grouping: episodes) { $0.episode.detailedEpisodeMetadata.season }
+        let seasons = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let current = allowsSeasonSelection
+            ? selectedSeason.flatMap { groups[$0] == nil ? nil : $0 } ?? seasons.first
+            : seasons.last
+        if let current, let items = groups[current] {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("График выхода серий")
+                        .font(.headline.bold())
+                    Spacer()
+                    if allowsSeasonSelection && seasons.count > 1 {
+                        Menu {
+                            ForEach(seasons, id: \.self) { season in
+                                MenuChoiceButton(title: season, isSelected: season == current) {
+                                    selectedSeason = season
+                                }
+                            }
+                        } label: {
+                            Label(current, systemImage: "square.stack")
+                        }
+                        #if os(macOS)
+                        .menuStyle(.button)
+                        #endif
+                        .appButton(size: .small)
+                    } else {
+                        Text(current).foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(spacing: 0) {
+                    ForEach(items) { item in
+                        if item.id != items.first?.id { Divider() }
+                        row(item)
+                    }
+                }
+                .focusSection()
+            }
+        }
+    }
+}
+
 struct BookmarkFolderMenuItems: View {
     @ObservedObject var viewModel: DetailedMediaItemViewModel
     @ObservedObject var bookmarkViewModel: MediaBookmarksViewModel

@@ -127,7 +127,7 @@ struct MediaListOverlay: View {
 
 struct MediaArtwork: View {
     enum Layout: Equatable {
-        case poster, resume
+        case poster, resume, hero, detail
     }
 
     let url: URL?
@@ -152,7 +152,8 @@ struct MediaArtwork: View {
                     case .success(let image):
                         artwork(platformImageView(image).resizable())
                     case .empty:
-                        if layout == .poster { ProgressView() }
+                        Color.clear
+                            .overlay { if layout == .poster { ProgressView() } }
                     case .failure:
                         missingArtwork
                     }
@@ -178,17 +179,29 @@ struct MediaArtwork: View {
                 image.scaledToFill()
                     .frame(width: width, height: height)
                     .clipped()
-                    .blur(radius: 18, opaque: true)
+                    .blur(radius: layout == .resume ? 18 : 44, opaque: true)
+                    .saturation(layout == .poster || layout == .resume ? 1 : 1.12)
                     .overlay {
                         LinearGradient(
-                            colors: [.black.opacity(0.92), .black.opacity(0.65), .black.opacity(0.08)],
+                            colors: [.black.opacity(0.48), .black.opacity(0.18), .clear],
                             startPoint: .leading, endPoint: .trailing
                         )
                     }
                     .overlay(alignment: .trailing) {
-                        image.scaledToFill()
-                            .frame(width: width * 0.58, height: height)
-                            .clipped()
+                        if layout == .detail {
+                            image.scaledToFit()
+                                .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
+                                .frame(width: width * 0.29, height: height * 0.86)
+                                .padding(.trailing, width * 0.055)
+                        } else {
+                            image.scaledToFit()
+                                .frame(width: width * 0.42, height: height, alignment: .trailing)
+                                .padding(.trailing, width * 0.06)
+                                .mask {
+                                    LinearGradient(colors: [.clear, .white], startPoint: .leading,
+                                                   endPoint: UnitPoint(x: 0.52, y: 0.5))
+                                }
+                        }
                     }
             }
         }
@@ -204,6 +217,52 @@ struct MediaArtwork: View {
     }
 }
 
+struct DetailHeader<Actions: View>: View {
+    let coverURL: URL?
+    let eyebrow: String
+    let title: String
+    let subtitle: String
+    @ViewBuilder let actions: () -> Actions
+
+    #if os(macOS)
+    private let poster = CGSize(width: 188, height: 282)
+    private let inset: CGFloat = 26
+    private let height: CGFloat = 370
+    #else
+    private let poster = CGSize(width: 352, height: 528)
+    private let inset: CGFloat = 48
+    private let height: CGFloat = 620
+    #endif
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: inset * 0.55) {
+                SectionHeader(eyebrow: eyebrow, title: title, subtitle: subtitle)
+                actions()
+            }
+            .padding(.vertical, inset)
+            .containerRelativeFrame(.horizontal) { width, _ in
+                (width - 2 * AppTheme.pagePadding) * (coverURL == nil ? 0.92 : 0.68)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AppTheme.pagePadding)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .background {
+            if let coverURL {
+                MediaArtwork(url: coverURL, size: poster, layout: .detail)
+                    .mask(LinearGradient(colors: [.white, .white.opacity(0.94), .clear],
+                                         startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+            } else {
+                LinearGradient(colors: [AppTheme.backgroundBottom.opacity(0.35), AppTheme.backgroundBottom],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+            }
+        }
+    }
+}
+
 struct MediaHero<Actions: View>: View {
     let coverURL: URL?
     let eyebrow: String
@@ -212,43 +271,36 @@ struct MediaHero<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
 
     #if os(macOS)
-    private let poster = CGSize(width: 164, height: 246)
+    private let poster = CGSize(width: 180, height: 270)
+    private let minimumHeight: CGFloat = 300
     private let inset: CGFloat = 26
     #else
-    private let poster = CGSize(width: 300, height: 450)
+    private let poster = CGSize(width: 320, height: 480)
+    private let minimumHeight: CGFloat = 540
     private let inset: CGFloat = 48
     #endif
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            AppTheme.backgroundBottom
-
-            LinearGradient(
-                colors: [AppTheme.accent.opacity(0.13), .clear],
-                startPoint: .topTrailing,
-                endPoint: .center
-            )
-
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: inset * 0.7) {
-                    SectionHeader(eyebrow: eyebrow, title: title, subtitle: subtitle)
-                    actions()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, inset)
-                .padding(.vertical, inset)
-
-                if let coverURL {
-                    Spacer(minLength: 0)
-                    MediaArtwork(url: coverURL, size: poster, layout: .poster)
-                        .frame(width: poster.width, height: poster.height)
-                        .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
-                        .padding(.trailing, inset)
-                }
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: inset * 0.7) {
+                SectionHeader(eyebrow: eyebrow, title: title, subtitle: subtitle)
+                actions()
             }
+            .padding(inset)
+            .containerRelativeFrame(.horizontal) { width, _ in
+                (width - 2 * AppTheme.pagePadding) * 0.62
+            }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: poster.height + inset * 2, alignment: .leading)
-        .appSurface(cornerRadius: AppTheme.cardCorner)
-        .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
+        .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
+        .background {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.32),
+                                        Color(red: 0.47, green: 0.38, blue: 0.54)],
+                               startPoint: .bottomLeading, endPoint: .topTrailing)
+                MediaArtwork(url: coverURL, size: poster, layout: .hero)
+            }
+            .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
+        }
     }
 }

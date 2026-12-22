@@ -17,12 +17,13 @@ xcodebuild -project rezka-player.xcodeproj -scheme rezka-player \
 
 - Собирать обе платформы после правок в `Shared/` и `tvOS/`: часть файлов из
   `tvOS/` компилируется и на macOS.
-- Запуск в симуляторе с прокси для стриминга:
-  `./scripts/run_tvos_simulator.sh 'Apple TV 4K (4th generation)'`
-  (без аргумента скрипт ищет 3rd generation).
-- Вход в симуляторе без набора с пульта (только Debug):
-  `SIMCTL_CHILD_REZKA_EMAIL=… SIMCTL_CHILD_REZKA_PASSWORD=… xcrun simctl launch booted com.isoft.rezka-player`.
-  Учётные данные не записывать в файлы и схемы: схема лежит в git.
+- Запуск — из Xcode: `rezka-player` scheme, Cmd+R на выбранном устройстве
+  (симулятор или физический Apple TV). Прокси для стриминга на симуляторе
+  поднимается pre-action'ом схемы (`scripts/simulator_proxy.sh start`),
+  переменные окружения — в `LaunchAction` схемы.
+- Вход без набора с пульта (только Debug): задать `REZKA_EMAIL` и
+  `REZKA_PASSWORD` в окружении запуска приложения в Xcode. Учётные данные не
+  записывать в файлы и схемы: схема лежит в git.
 
 ## Структура
 

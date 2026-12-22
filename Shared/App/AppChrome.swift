@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTheme {
-    static let backgroundBottom = Color(red: 0.018, green: 0.02, blue: 0.026)
+    static let backgroundBottom = Color(red: 0.085, green: 0.092, blue: 0.12)
     static let accent = Color(red: 0.02, green: 0.45, blue: 1.0)
 
     static var pagePadding: CGFloat {
@@ -10,14 +10,6 @@ enum AppTheme {
         #else
         72
         #endif
-    }
-
-    static var pageBodyTrailingReserve: CGFloat {
-        pagePadding
-    }
-
-    static func pageBodyWidth(for availableWidth: CGFloat) -> CGFloat {
-        max(0, availableWidth - pageBodyTrailingReserve)
     }
 
     static var gridSpacing: CGFloat {
@@ -39,7 +31,10 @@ enum AppTheme {
 
 struct ScreenBackground: View {
     var body: some View {
-        AppTheme.backgroundBottom
+        LinearGradient(
+            colors: [Color(red: 0.24, green: 0.29, blue: 0.37), AppTheme.backgroundBottom],
+            startPoint: .top, endPoint: .bottom
+        )
         .ignoresSafeArea()
     }
 }
@@ -53,18 +48,19 @@ struct SectionHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(eyebrow.uppercased())
                 .font(.caption.weight(.bold))
-                .tracking(1.8)
-                .foregroundStyle(.secondary)
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.82))
 
             Text(title)
-                .font(.system(size: titleSize, weight: .bold))
+                .font(.system(size: titleSize, weight: .heavy))
+                .minimumScaleFactor(0.72)
                 .foregroundStyle(.white)
                 .lineLimit(2)
 
             if let subtitle, subtitle.isEmpty == false {
                 Text(subtitle)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.88))
                     .lineLimit(2)
             }
         }
@@ -73,9 +69,9 @@ struct SectionHeader: View {
 
     private var titleSize: CGFloat {
         #if os(macOS)
-        36
+        40
         #else
-        52
+        72
         #endif
     }
 }

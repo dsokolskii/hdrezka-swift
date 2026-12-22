@@ -1,8 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-/// Нативная страница тайтла для macOS с той же структурой, что и tvOS:
-/// постер и управление слева, факты о тайтле справа, основное описание ниже.
 struct MacDetailedMediaItemView: View {
     @EnvironmentObject private var playbackCoordinator: MacPlaybackCoordinator
     @EnvironmentObject private var downloadCoordinator: MacMediaDownloadCoordinator
@@ -53,16 +51,16 @@ struct MacDetailedMediaItemView: View {
 
     private var detailScroll: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 16) {
                 heroRow
-                factsPanel
-                descriptionContent
-
-                relatedTitlesSection
-                episodeScheduleSection
+                VStack(alignment: .leading, spacing: 16) {
+                    factsPanel
+                    descriptionContent
+                    relatedTitlesSection
+                    episodeScheduleSection
+                }
+                .padding(.horizontal, AppTheme.pagePadding)
             }
-            .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, 24)
             .padding(.bottom, 56)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -72,7 +70,7 @@ struct MacDetailedMediaItemView: View {
     // MARK: - Main content row
 
     private var heroRow: some View {
-        MediaHero(
+        DetailHeader(
             coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
             eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
             title: viewModel.displayTitle,
@@ -143,15 +141,15 @@ struct MacDetailedMediaItemView: View {
                 translationMenu(title: title)
             }
 
+            if viewModel.streams?.qualities != nil {
+                qualityMenu
+            }
+
             if let seasons = viewModel.seasonsInCurrentTranslation, seasons.isEmpty == false {
                 HStack(spacing: 8) {
                     seasonMenu
                     episodeMenu
                 }
-            }
-
-            if viewModel.streams?.qualities != nil {
-                qualityMenu
             }
 
             downloadButton
@@ -165,7 +163,7 @@ struct MacDetailedMediaItemView: View {
         }
         .menuStyle(.button)
         .appButton()
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: 420, alignment: .leading)
     }
 
     @ViewBuilder
@@ -345,20 +343,19 @@ struct MacDetailedMediaItemView: View {
         if viewModel.info.isEmpty == false {
             VStack(alignment: .leading, spacing: 14) {
                 Text("О тайтле")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.74))
+                    .font(.title2.bold())
 
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(viewModel.info.elements.enumerated()), id: \.offset) { _, item in
                         HStack(alignment: .top, spacing: 12) {
                             Text(item.key)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(width: 120, alignment: .leading)
 
                             Text(item.value)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 15, weight: .regular))
                                 .foregroundStyle(.white.opacity(0.86))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,9 +363,7 @@ struct MacDetailedMediaItemView: View {
                     }
                 }
             }
-            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .appSurface(cornerRadius: 12)
         }
     }
 
@@ -383,7 +378,7 @@ struct MacDetailedMediaItemView: View {
                     .foregroundStyle(.white)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(viewModel.relatedTitles.prefix(10)) { item in
+                    ForEach(viewModel.relatedTitles) { item in
                         relatedTitleRow(item)
                     }
                 }
@@ -446,23 +441,8 @@ struct MacDetailedMediaItemView: View {
 
     @ViewBuilder
     private var episodeScheduleSection: some View {
-        if viewModel.media.isSeries, viewModel.episodeSchedule.isEmpty == false {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("График выхода серий", systemImage: "calendar")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(viewModel.episodeSchedule.prefix(8).enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Divider()
-                        }
-                        episodeScheduleRow(item)
-                    }
-                }
-                .padding(14)
-                .appSurface(cornerRadius: 12)
-            }
+        if !viewModel.episodeSchedule.isEmpty {
+            EpisodeSchedule(episodes: viewModel.episodeSchedule, allowsSeasonSelection: true, row: episodeScheduleRow)
         }
     }
 
@@ -605,9 +585,7 @@ private struct ExpandableText: View {
                 .appButton(size: .small)
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appSurface(cornerRadius: 12)
     }
 
     private var canToggle: Bool {

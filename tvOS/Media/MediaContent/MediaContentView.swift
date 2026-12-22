@@ -504,7 +504,7 @@ struct MediaHomeView: View {
     }
 
     private var featuredShelf: MediaHomeShelf? {
-        viewModel.shelves.first(where: { $0.items.isEmpty == false })
+        viewModel.shelves.first(where: { $0.id != .general && !$0.items.isEmpty })
     }
 
     private var featuredItem: MediaHomeShelfItem? {
@@ -516,38 +516,23 @@ struct MediaHomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             MediaHero(
                 coverURL: item.media.coverURL,
-                eyebrow: item.progress == nil ? shelf.descriptor.title : "Продолжить просмотр",
+                eyebrow: shelf.descriptor.title,
                 title: item.media.title,
                 subtitle: item.media.descriptionShort
             ) {
-                VStack(alignment: .leading, spacing: 12) {
-                    #if os(macOS)
-                    NavigationLink(value: item.media) {
-                        Label(item.progress == nil ? "Подробнее" : "Продолжить", systemImage: "play.fill")
-                    }
-                    .appButton(.primary, size: .large)
-                    .simultaneousGesture(TapGesture().onEnded {
-                        pendingResumePositions[item.media.id] = item.autoResumePlaybackPosition
-                    })
-                    #else
-                    NavigationLink(value: DetailRoute(
-                        media: item.media,
-                        autoResumePlaybackPosition: item.autoResumePlaybackPosition
-                    )) {
-                        Label(item.progress == nil ? "Подробнее" : "Продолжить", systemImage: "play.fill")
-                    }
-                    .appButton(.primary, size: .large)
-                    .focused($focusedTarget, equals: .media(item.media.id))
-                    .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                    #endif
-
-                    if let progress = item.progress {
-                        ProgressView(value: progress)
-                            .tint(.white)
-                            .frame(maxWidth: 340)
-                            .accessibilityLabel("Просмотрено \(Int(progress * 100)) процентов")
-                    }
+                #if os(macOS)
+                NavigationLink(value: item.media) {
+                    Label("Подробнее", systemImage: "info.circle")
                 }
+                .appButton(.primary, size: .large)
+                #else
+                NavigationLink(value: DetailRoute(media: item.media)) {
+                    Label("Подробнее", systemImage: "info.circle")
+                }
+                .appButton(.primary, size: .large)
+                .focused($focusedTarget, equals: .media(item.media.id))
+                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
+                #endif
             }
             .padding(.horizontal, AppTheme.pagePadding)
         }
@@ -555,20 +540,10 @@ struct MediaHomeView: View {
 
     private func shelfSection(_ shelf: MediaHomeShelf) -> some View {
         VStack(alignment: .leading, spacing: shelfHeaderSpacing) {
-            HStack(spacing: 16) {
-                Image(systemName: shelf.descriptor.category.homeShelfIcon)
-                    .font(.system(size: shelfIconSize, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .frame(width: shelfIconSlot, height: shelfIconSlot)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(shelf.descriptor.title)
-                        .font(.system(size: shelfTitleSize, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, AppTheme.pagePadding)
+            Text(shelf.descriptor.title)
+                .font(.system(size: shelfTitleSize, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, AppTheme.pagePadding)
 
             ScrollView(.horizontal) {
                 LazyHStack(spacing: AppTheme.gridSpacing) {
@@ -670,22 +645,6 @@ struct MediaHomeView: View {
         #endif
     }
 
-    private var shelfIconSize: CGFloat {
-        #if os(macOS)
-        18
-        #else
-        20
-        #endif
-    }
-
-    private var shelfIconSlot: CGFloat {
-        #if os(macOS)
-        34
-        #else
-        54
-        #endif
-    }
-
     private var shelfTitleSize: CGFloat {
         #if os(macOS)
         22
@@ -716,25 +675,6 @@ struct MediaHomeView: View {
 
     private var isBlockingOverlayPresented: Bool {
         viewModel.phase.isBlockingOverlayPresented { $0.isEmpty }
-    }
-}
-
-private extension Category {
-    var homeShelfIcon: String {
-        switch self {
-        case .general:
-            "clock.arrow.trianglehead.counterclockwise.rotate.90"
-        case .films:
-            "film.stack.fill"
-        case .series:
-            "tv.fill"
-        case .animation:
-            "sparkles.tv.fill"
-        case .cartoons:
-            "popcorn.fill"
-        default:
-            "play.square.stack.fill"
-        }
     }
 }
 
