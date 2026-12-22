@@ -33,23 +33,25 @@ struct MacMediaContentView: View {
                         }
                     }
 
-                    subcategoryRail
+                    VStack(alignment: .leading, spacing: 24) {
+                        subcategoryRail
 
-                    MediaGrid(
-                        medias: mediaItems,
-                        columns: columns,
-                        spacing: AppTheme.gridSpacing,
-                        loadMore: loadMoreTask
-                    ) { media, _ in
-                        NavigationLink(value: media) {
-                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                        MediaGrid(
+                            medias: mediaItems,
+                            columns: columns,
+                            spacing: AppTheme.gridSpacing,
+                            loadMore: loadMoreTask
+                        ) { media, _ in
+                            NavigationLink(value: media) {
+                                MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                            }
+                            .buttonStyle(.borderless)
                         }
-                        .buttonStyle(.borderless)
+                        .padding(.bottom, 48)
                     }
-                    .padding(.bottom, 48)
+                    .padding(.horizontal, AppTheme.pagePadding)
                 }
-                .padding(.horizontal, AppTheme.pagePadding)
-                .padding(.top, 24)
+                .padding(.top, featuredMedia == nil ? 24 : 0)
             }
             .scrollIndicators(.hidden)
             .screenBackground()
@@ -67,8 +69,7 @@ struct MacMediaContentView: View {
     }
 
     private var featuredMedia: Media? {
-        viewModel.newMedias.first(where: { $0.category != .loadMore && $0.coverURL != nil })
-            ?? viewModel.newMedias.first(where: { $0.category != .loadMore })
+        viewModel.featuredMedia
     }
 
     private var columns: [GridItem] {

@@ -41,6 +41,12 @@ struct MediaContentView: View {
     }
 
     private func catalogPage(showSubcategoryRail: Bool) -> some View {
+        UnderTopBar { topInset in
+            catalogScroll(showSubcategoryRail: showSubcategoryRail, topInset: topInset)
+        }
+    }
+
+    private func catalogScroll(showSubcategoryRail: Bool, topInset: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 if let featuredMedia {
@@ -48,7 +54,8 @@ struct MediaContentView: View {
                         coverURL: featuredMedia.coverURL,
                         eyebrow: featuredMedia.isSeries ? "Сериал" : "Фильм",
                         title: featuredMedia.title,
-                        subtitle: featuredSubtitle
+                        subtitle: featuredSubtitle,
+                        topInset: topInset
                     ) {
                         NavigationLink(value: DetailRoute(media: featuredMedia)) {
                             Label("Подробнее", systemImage: "play.fill")
@@ -59,27 +66,29 @@ struct MediaContentView: View {
                     }
                 }
 
-                if showSubcategoryRail {
-                    subcategoryRail
-                }
-
-                MediaGrid(
-                    medias: viewModel.newMedias.filter { $0.id != featuredMedia?.id },
-                    columns: columns,
-                    spacing: AppTheme.gridSpacing,
-                    loadMore: loadMoreTask
-                ) { media, index in
-                    NavigationLink(value: DetailRoute(media: media)) {
-                        MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                VStack(alignment: .leading, spacing: 30) {
+                    if showSubcategoryRail {
+                        subcategoryRail
                     }
-                    .buttonStyle(.borderless)
-                    .focused($focusedTarget, equals: .media(media.id))
-                    .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
+
+                    MediaGrid(
+                        medias: viewModel.newMedias.filter { $0.id != featuredMedia?.id },
+                        columns: columns,
+                        spacing: AppTheme.gridSpacing,
+                        loadMore: loadMoreTask
+                    ) { media, index in
+                        NavigationLink(value: DetailRoute(media: media)) {
+                            MediaCard(media: media, bookmarkViewModel: bookmarkViewModel)
+                        }
+                        .buttonStyle(.borderless)
+                        .focused($focusedTarget, equals: .media(media.id))
+                        .onMoveLeftToProfileMenu(isLeadingGridColumn(index), perform: onMoveLeftToProfileMenu)
+                    }
+                    .padding(.bottom, 48)
                 }
-                .padding(.bottom, 48)
+                .padding(.horizontal, AppTheme.pagePadding)
             }
-            .padding(.horizontal, AppTheme.pagePadding)
-            .padding(.top, 34)
+            .padding(.top, featuredMedia == nil ? topInset + 34 : 0)
         }
         .scrollIndicators(.hidden)
     }
@@ -180,8 +189,7 @@ struct MediaContentView: View {
     }
 
     private var featuredMedia: Media? {
-        viewModel.newMedias.first(where: { $0.category != .loadMore && $0.coverURL != nil })
-            ?? viewModel.newMedias.first(where: { $0.category != .loadMore })
+        viewModel.featuredMedia
     }
 
     private var featuredSubtitle: String {
@@ -435,14 +443,8 @@ struct MediaHomeView: View {
         ZStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: homeShelfSpacing) {
-                    if let featuredShelf, let featuredItem {
-                        featuredShelfHero(shelf: featuredShelf, item: featuredItem)
-                    }
-
                     ForEach(viewModel.shelves) { shelf in
-                        if shelf.id != featuredShelf?.id || shelf.items.contains(where: { $0.id != featuredItem?.id }) {
-                            shelfSection(shelf)
-                        }
+                        shelfSection(shelf)
                     }
                 }
                 .padding(.top, homeTopPadding)
@@ -503,41 +505,6 @@ struct MediaHomeView: View {
         #endif
     }
 
-    private var featuredShelf: MediaHomeShelf? {
-        viewModel.shelves.first(where: { $0.id != .general && !$0.items.isEmpty })
-    }
-
-    private var featuredItem: MediaHomeShelfItem? {
-        featuredShelf?.items.first(where: { $0.media.coverURL != nil })
-            ?? featuredShelf?.items.first
-    }
-
-    private func featuredShelfHero(shelf: MediaHomeShelf, item: MediaHomeShelfItem) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            MediaHero(
-                coverURL: item.media.coverURL,
-                eyebrow: shelf.descriptor.title,
-                title: item.media.title,
-                subtitle: item.media.descriptionShort
-            ) {
-                #if os(macOS)
-                NavigationLink(value: item.media) {
-                    Label("Подробнее", systemImage: "info.circle")
-                }
-                .appButton(.primary, size: .large)
-                #else
-                NavigationLink(value: DetailRoute(media: item.media)) {
-                    Label("Подробнее", systemImage: "info.circle")
-                }
-                .appButton(.primary, size: .large)
-                .focused($focusedTarget, equals: .media(item.media.id))
-                .onMoveLeftToProfileMenu(true, perform: onMoveLeftToProfileMenu)
-                #endif
-            }
-            .padding(.horizontal, AppTheme.pagePadding)
-        }
-    }
-
     private func shelfSection(_ shelf: MediaHomeShelf) -> some View {
         VStack(alignment: .leading, spacing: shelfHeaderSpacing) {
             Text(shelf.descriptor.title)
@@ -547,10 +514,7 @@ struct MediaHomeView: View {
 
             ScrollView(.horizontal) {
                 LazyHStack(spacing: AppTheme.gridSpacing) {
-                    let shelfItems = shelf.id == featuredShelf?.id
-                        ? shelf.items.filter { $0.id != featuredItem?.id }
-                        : shelf.items
-                    ForEach(Array(shelfItems.enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(shelf.items.enumerated()), id: \.element.id) { index, item in
                         let media = item.media
                         let isBookmarked = bookmarkViewModel.isBookmarked(for: media)
 

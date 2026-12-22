@@ -24,6 +24,14 @@ final class MediaContentViewModel {
         medias
     }
 
+    /// Title for the catalog banner. The new releases page has none: its list
+    /// usually starts with the same title as the films page.
+    var featuredMedia: Media? {
+        guard category != .new else { return nil }
+        return medias.first(where: { $0.category != .loadMore && $0.coverURL != nil })
+            ?? medias.first(where: { $0.category != .loadMore })
+    }
+
     var selectedSubCategory: SubCategoryList? {
         selectedFilter ?? selectedGenre
     }

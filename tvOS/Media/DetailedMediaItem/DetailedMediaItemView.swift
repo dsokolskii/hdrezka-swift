@@ -125,7 +125,7 @@ struct DetailedMediaItemView: View {
     }
 
     private var heroHeader: some View {
-        DetailHeader(
+        MediaHero(
             coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
             eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
             title: viewModel.displayTitle,

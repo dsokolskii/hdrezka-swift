@@ -127,12 +127,14 @@ struct MediaListOverlay: View {
 
 struct MediaArtwork: View {
     enum Layout: Equatable {
-        case poster, resume, hero, detail
+        case poster, resume, hero
     }
 
     let url: URL?
     let size: CGSize
     let layout: Layout
+    /// Height of the backdrop's top part that the hero poster must stay below.
+    var topInset: CGFloat = 0
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -180,7 +182,7 @@ struct MediaArtwork: View {
                     .frame(width: width, height: height)
                     .clipped()
                     .blur(radius: layout == .resume ? 18 : 44, opaque: true)
-                    .saturation(layout == .poster || layout == .resume ? 1 : 1.12)
+                    .saturation(layout == .resume ? 1 : 1.12)
                     .overlay {
                         LinearGradient(
                             colors: [.black.opacity(0.48), .black.opacity(0.18), .clear],
@@ -188,11 +190,12 @@ struct MediaArtwork: View {
                         )
                     }
                     .overlay(alignment: .trailing) {
-                        if layout == .detail {
+                        if layout == .hero {
                             image.scaledToFit()
                                 .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
-                                .frame(width: width * 0.29, height: height * 0.86)
+                                .frame(width: width * 0.29, height: (height - topInset) * 0.86)
                                 .padding(.trailing, width * 0.055)
+                                .padding(.top, topInset)
                         } else {
                             image.scaledToFit()
                                 .frame(width: width * 0.42, height: height, alignment: .trailing)
@@ -217,11 +220,30 @@ struct MediaArtwork: View {
     }
 }
 
-struct DetailHeader<Actions: View>: View {
+/// Lets a scroll view run under the tvOS tab bar and passes the covered height to its content.
+struct UnderTopBar<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        #if os(tvOS)
+        GeometryReader { proxy in
+            content(proxy.safeAreaInsets.top)
+                .ignoresSafeArea(edges: .top)
+        }
+        #else
+        content(0)
+        #endif
+    }
+}
+
+/// Full-bleed header of a title page and of the home and catalog banners.
+struct MediaHero<Actions: View>: View {
     let coverURL: URL?
     let eyebrow: String
     let title: String
     let subtitle: String
+    /// Extra backdrop above the content, for a header that starts under the tab bar.
+    var topInset: CGFloat = 0
     @ViewBuilder let actions: () -> Actions
 
     #if os(macOS)
@@ -248,9 +270,10 @@ struct DetailHeader<Actions: View>: View {
         }
         .padding(.horizontal, AppTheme.pagePadding)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .padding(.top, topInset)
         .background {
             if let coverURL {
-                MediaArtwork(url: coverURL, size: poster, layout: .detail)
+                MediaArtwork(url: coverURL, size: poster, layout: .hero, topInset: topInset)
                     .mask(LinearGradient(colors: [.white, .white.opacity(0.94), .clear],
                                          startPoint: .top, endPoint: .bottom))
                     .ignoresSafeArea(edges: [.top, .horizontal])
@@ -259,48 +282,6 @@ struct DetailHeader<Actions: View>: View {
                                startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea(edges: [.top, .horizontal])
             }
-        }
-    }
-}
-
-struct MediaHero<Actions: View>: View {
-    let coverURL: URL?
-    let eyebrow: String
-    let title: String
-    let subtitle: String
-    @ViewBuilder let actions: () -> Actions
-
-    #if os(macOS)
-    private let poster = CGSize(width: 180, height: 270)
-    private let minimumHeight: CGFloat = 300
-    private let inset: CGFloat = 26
-    #else
-    private let poster = CGSize(width: 320, height: 480)
-    private let minimumHeight: CGFloat = 540
-    private let inset: CGFloat = 48
-    #endif
-
-    var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: inset * 0.7) {
-                SectionHeader(eyebrow: eyebrow, title: title, subtitle: subtitle)
-                actions()
-            }
-            .padding(inset)
-            .containerRelativeFrame(.horizontal) { width, _ in
-                (width - 2 * AppTheme.pagePadding) * 0.62
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
-        .background {
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.32),
-                                        Color(red: 0.47, green: 0.38, blue: 0.54)],
-                               startPoint: .bottomLeading, endPoint: .topTrailing)
-                MediaArtwork(url: coverURL, size: poster, layout: .hero)
-            }
-            .clipShape(.rect(cornerRadius: AppTheme.cardCorner))
         }
     }
 }

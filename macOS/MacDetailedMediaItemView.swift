@@ -70,7 +70,7 @@ struct MacDetailedMediaItemView: View {
     // MARK: - Main content row
 
     private var heroRow: some View {
-        DetailHeader(
+        MediaHero(
             coverURL: viewModel.coverUrl ?? viewModel.media.coverURL,
             eyebrow: viewModel.media.isSeries ? "Сериал" : "Фильм",
             title: viewModel.displayTitle,
